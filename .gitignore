@@ -1,0 +1,22 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.coverage
+htmlcov/
+build/
+dist/
+.venv/
+venv/
+.idea/
+.vscode/
+*.log
+*.pid
+# Never commit real Bilibili sessions, QR-login state, or downloaded cookies.
+cookies.json
+pending.json
+account.json
+state.json
+*.cookie
+.subtitles/
+
