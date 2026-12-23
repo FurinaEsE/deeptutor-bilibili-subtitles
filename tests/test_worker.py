@@ -226,7 +226,7 @@ class DownloadTests(TemporaryPlugin):
                     "workspace_id": "rw_test",
                     "title": "B站课程｜高等数学",
                     "active_material_id": "mat_test",
-                    "material_count": 1,
+                    "material_count": 3,
                 },
                 "materials": [{"material_id": "mat_test", "status": "ready"}],
             }
@@ -239,6 +239,7 @@ class DownloadTests(TemporaryPlugin):
         self.assertTrue(result["success"])
         self.assertEqual(result["metadata"]["workspace_id"], "rw_test")
         self.assertEqual(result["metadata"]["imported_pages"], [1])
+        self.assertEqual(result["metadata"]["material_count"], 3)
         self.assertEqual(captured["bvid"], BV)
         self.assertEqual(Path(captured["paths"][0]).name, "01_第一讲 极限.md")
         self.assertNotIn("private-session", str(result))
@@ -249,7 +250,7 @@ class DownloadTests(TemporaryPlugin):
         self.assertEqual(dispatch({"operation": "describe_tool"})["definition"]["name"], "bilibili_subtitles")
         self.assertEqual(dispatch({"operation": "nope"})["error"].split(":")[0], "Unsupported plugin operation")
         http = dispatch({"operation": "handle_http", "http": {"method": "GET"}})["http"]
-        self.assertEqual((http["status"], http["body"]["version"]), (200, "0.1.0"))
+        self.assertEqual((http["status"], http["body"]["version"]), (200, "0.1.2"))
         self.assertIsInstance(http["body"]["logged_in"], bool)
 
     def test_import_failure_is_a_tool_error_not_a_crash(self) -> None:

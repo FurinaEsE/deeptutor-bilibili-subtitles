@@ -1,10 +1,10 @@
 # DeepTutor · 哔哩哔哩字幕助手
 
-[![Status: v0.1.0](https://img.shields.io/badge/status-v0.1.0-fb7299)](#)
+[![Status: v0.1.2](https://img.shields.io/badge/status-v0.1.2-fb7299)](#)
 [![License: MIT](https://img.shields.io/badge/license-MIT-2f81f7)](./LICENSE)
 [![Python: 3.11+](https://img.shields.io/badge/python-3.11%2B-3776ab)](./pyproject.toml)
 
-一个本地优先的 [DeepTutor](https://github.com/HKUDS/DeepTutor) 第三方插件：在 DeepTutor 里扫一次哔哩哔哩二维码，把 B 站视频已有的时间轴字幕保存成 Markdown，再自动导入「沉浸式阅读」，变成一个可以点时间跳转、向 AI 伴读追问的课程工作区。
+一个本地优先的 [DeepTutor](https://github.com/HKUDS/DeepTutor) 第三方插件：在 DeepTutor 里扫一次哔哩哔哩二维码，把 B 站视频已有的时间轴字幕保存成 Markdown，再自动导入「沉浸式阅读」，变成一个可以按时间点向 AI 伴读追问的课程工作区。
 
 > 只读取平台已经提供的字幕轨道。**不下载音视频、不做语音识别、不读取画面/幻灯片/烧录硬字幕、不绕过会员或 DRM。** 如果某个视频没有任何可见的字幕轨道，插件会明确告诉你，而不是伪造字幕。
 
@@ -14,7 +14,7 @@
 - **解析课程和分P**：支持 `BV…` 号、`bilibili.com/video/…` 链接、`b23.tv` / `bili2233.cn` 短链和链接中的 `?p=`。
 - **保存已有字幕**：按中文人工 / 中文 AI / 英文 / 其他语言的顺序选择轨道，保留每条的 `MM:SS` 或 `HH:MM:SS` 时间戳。
 - **批量处理、可续跑**：默认处理全部分P；每次最多工作约 42 秒，剩余分P会列在结果里，再让助手继续即可。重复处理会跳过已保存的字幕，`force=true` 可重新拉取。
-- **导入沉浸式阅读**：调用 DeepTutor 自己的 `ReadingStore`，按视频建立/复用一个课程工作区。之后可在阅读伴读里点字幕跳转、解释当前片段、记时间轴笔记、做题和追问。
+- **导入沉浸式阅读**：调用 DeepTutor 自己的 `ReadingStore`，按视频建立/复用一个课程工作区。之后可在阅读伴读里按时间点追问、让它解释片段、整理时间轴笔记、出题复习。
 - **无额外服务或模型 API Key**：只需要 DeepTutor 1.7.7+ 和网络访问 B 站；二维码在本机生成，没有遥测、广告或付费模型调用。
 
 ## 工作原理
@@ -56,7 +56,7 @@ ReadingStore.ingest → ReadingCatalogStore.register_manifest/add_material
 
 ```powershell
 $dt = 'D:\Program Files\DeepTutor'
-$wheel = 'C:\Downloads\deeptutor_bilibili_subtitles-0.1.0-py3-none-any.whl'
+$wheel = 'C:\Downloads\deeptutor_bilibili_subtitles-0.1.2-py3-none-any.whl'
 
 # 1) 安装到 DeepTutor 的隔离插件环境（建议先关闭正在运行的 DeepTutor Web）
 & "$dt\.venv\Scripts\deeptutor.exe" plugin install $wheel
@@ -117,13 +117,13 @@ $wheel = 'C:\Downloads\deeptutor_bilibili_subtitles-0.1.0-py3-none-any.whl'
 
 ### 3. 开始伴读
 
-在 DeepTutor 打开「沉浸式阅读」，进入 **`B站课程｜<视频标题>`** 工作区，点开一个分P：
+在 DeepTutor 打开「沉浸式阅读」，进入 **`B站课程｜<视频标题>`** 工作区，点开一个分P。同时可以在 B 站网页或客户端打开原视频作为播放器：
 
-- 点字幕行跳转到对应的 B 站播放时间；
-- 让伴读「用中文解释当前这一段」「给我出三道自测题」「把这一段整理成复习笔记」；
-- 让伴读把字幕加入课程知识库，再用知识库问答复习。
+- 每一行字幕都保留了 `MM:SS` / `HH:MM:SS` 时间戳，方便你定位原文，也方便在提问时描述自己看到哪里；
+- 可以问伴读「我看到 12:30，这里为什么成立？」「用中文解释这一页在讲什么」「给我出三道自测题」「把这一段整理成复习笔记」；
+- 可以让伴读把字幕加入课程知识库，再用知识库问答复习。
 
-伴读只能看到**字幕文本**和当前播放位置，看不到视频画面。PPT、板书、动画、烧录在画面里的“硬字幕”都不会被自动识别；需要时可以把关键截图或讲义补充给它。导入的成功只表示 DeepTutor 阅读材料入库成功，不代表 B 站公开了不存在的字幕。
+导入的是**纯文本 Markdown 课文**，不是内嵌播放器：插件不会把 B 站播放进度同步给伴读，也不能在阅读界面点某行字幕就直接跳转 B 站播放。请在 B 站自行对照时间播放，并在提问里带上时间点或字幕原文。伴读只能看到字幕文本，看不到视频画面、幻灯片、板书、动画或烧录硬字幕，也不会自动听到视频声音；需要时可以把关键截图或讲义补充给它。导入成功只表示 DeepTutor 阅读材料入库成功，不代表 B 站公开了不存在的字幕。
 
 ## 权限与数据
 

@@ -435,8 +435,10 @@ class SubtitlesPlugin:
             f"已将《{video['title']}》的 {len(imported_pages)} 个字幕分P导入 DeepTutor 的「沉浸式阅读」。"
             f"\n工作区：《{workspace.get('title', '')}》（{workspace.get('workspace_id', '')}），"
             f"目前工作区共有 {workspace.get('material_count', len(materials))} 份材料。"
-            "\n请打开 DeepTutor 的「沉浸式阅读」，进入这个课程工作区。可以点字幕跳转播放时间，"
-            "并向阅读伙伴提问、让它解释当前片段、做时间轴笔记或出题复习。"
+            "\n请打开 DeepTutor 的「沉浸式阅读」，进入这个课程工作区，"
+            "把字幕当课文向阅读伙伴提问（可以带上字幕里的时间点，例如“12:30 这里为什么成立？”），"
+            "也可以让它解释一段内容、整理时间轴笔记或出题复习。"
+            "\n如需看视频，请在 B 站打开原视频，按字幕里的时间点自行对照播放。"
             "\n插件导入的是字幕文本；视频画面、幻灯片和烧录在画面里的硬字幕不会被识别。"
         )
         if not_downloaded:
@@ -450,7 +452,7 @@ class SubtitlesPlugin:
                 "workspace_title": workspace.get("title", ""),
                 "imported_pages": imported_pages,
                 "not_downloaded": not_downloaded,
-                "material_count": len(materials),
+                "material_count": workspace.get("material_count", len(materials)),
             },
         )
 

@@ -15,10 +15,29 @@ class HostImportError(RuntimeError):
     """The host could not import the prepared Markdown into Reading."""
 
 
-def host_python(runtime_root: Path) -> Path:
+def _venv_python(root: Path) -> Path:
     if os.name == "nt":
-        return runtime_root / ".venv" / "Scripts" / "python.exe"
-    return runtime_root / ".venv" / "bin" / "python"
+        return root / ".venv" / "Scripts" / "python.exe"
+    return root / ".venv" / "bin" / "python"
+
+
+def host_python(runtime_root: Path) -> Path:
+    """Find the interpreter that owns DeepTutor's installed packages.
+
+    A source checkout may use ``<home>/.venv``.  The packaged Windows launcher
+    uses ``<install>/.venv`` next to a ``runtime`` data directory, so the parent
+    is the second candidate.  DEEPTUTOR_PYTHON lets non-standard deployments
+    point at the host interpreter explicitly.
+    """
+
+    override = os.environ.get("DEEPTUTOR_PYTHON")
+    if override:
+        return Path(override).expanduser()
+    for root in (runtime_root, runtime_root.parent):
+        executable = _venv_python(root)
+        if executable.is_file():
+            return executable
+    return _venv_python(runtime_root)
 
 
 def run_host_import(
@@ -79,4 +98,3 @@ def run_host_import(
         detail = response.get("error") if isinstance(response, dict) else "未知错误"
         raise HostImportError(f"导入沉浸式阅读失败：{detail}")
     return response
-
