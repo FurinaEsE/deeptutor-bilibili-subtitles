@@ -1,0 +1,82 @@
+"""Bridge from the managed plugin worker to DeepTutor's host environment."""
+
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+import subprocess
+from typing import Any
+
+from .store import find_runtime_root
+
+
+class HostImportError(RuntimeError):
+    """The host could not import the prepared Markdown into Reading."""
+
+
+def host_python(runtime_root: Path) -> Path:
+    if os.name == "nt":
+        return runtime_root / ".venv" / "Scripts" / "python.exe"
+    return runtime_root / ".venv" / "bin" / "python"
+
+
+def run_host_import(
+    paths: list[str],
+    *,
+    bvid: str,
+    title: str,
+    runtime_root: Path | None = None,
+    python: Path | str | None = None,
+    timeout: float = 45.0,
+) -> dict[str, Any]:
+    """Run the standalone host importer and return its validated JSON result."""
+
+    root = runtime_root or find_runtime_root()
+    if root is None:
+        raise HostImportError(
+            "找不到 DeepTutor 运行目录。请确认插件通过 DeepTutor 插件管理器安装。"
+        )
+    executable = Path(python) if python is not None else host_python(root)
+    if not executable.is_file():
+        raise HostImportError(
+            "找不到 DeepTutor 的 Python 环境，无法写入沉浸式阅读书库。"
+        )
+    script = Path(__file__).with_name("host_import.py")
+    request = {"paths": paths, "bvid": bvid, "title": title}
+    environment = dict(os.environ)
+    environment["DEEPTUTOR_HOME"] = str(root)
+    environment["PYTHONUTF8"] = "1"
+    environment["PYTHONIOENCODING"] = "utf-8"
+    try:
+        completed = subprocess.run(
+            [str(executable), str(script)],
+            input=json.dumps(request, ensure_ascii=False),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=timeout,
+            env=environment,
+            cwd=str(root),
+            check=False,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise HostImportError("导入 DeepTutor 沉浸式阅读超时，请稍后重试。") from exc
+    except OSError as exc:
+        raise HostImportError(f"无法启动 DeepTutor 宿主导入程序：{exc}") from exc
+    if completed.returncode != 0:
+        detail = (completed.stderr or completed.stdout or "").strip()[-1000:]
+        raise HostImportError(
+            "DeepTutor 宿主导入程序异常退出"
+            + (f"：{detail}" if detail else "。")
+        )
+    try:
+        response = json.loads(completed.stdout)
+    except json.JSONDecodeError as exc:
+        raise HostImportError("DeepTutor 宿主导入程序没有返回有效 JSON。") from exc
+    if not isinstance(response, dict) or not response.get("ok"):
+        detail = response.get("error") if isinstance(response, dict) else "未知错误"
+        raise HostImportError(f"导入沉浸式阅读失败：{detail}")
+    return response
+

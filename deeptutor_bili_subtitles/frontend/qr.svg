@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 360" role="img" aria-label="等待生成登录二维码">
+  <rect width="360" height="360" rx="20" fill="#f6f8fc"/>
+  <rect x="20" y="20" width="320" height="320" rx="15" fill="none" stroke="#cbd5e1" stroke-width="3" stroke-dasharray="12 10"/>
+  <text x="180" y="173" text-anchor="middle" font-family="Microsoft YaHei, Segoe UI, sans-serif" font-size="20" fill="#475569">在 DeepTutor 中开始扫码登录后</text>
+  <text x="180" y="204" text-anchor="middle" font-family="Microsoft YaHei, Segoe UI, sans-serif" font-size="20" fill="#475569">登录二维码会显示在这里</text>
+</svg>

@@ -1,0 +1,67 @@
+{
+  "schema_version": "deeptutor.plugin/v1",
+  "id": "io.github.furinaese.bilibili-subtitles",
+  "name": "Bilibili Subtitles · 哔哩哔哩字幕助手",
+  "version": "0.1.0",
+  "description_i18n": {
+    "en": "Sign in to Bilibili by QR, fetch existing timestamped subtitles for every part of a video, and import them as DeepTutor immersive-reading materials.",
+    "zh": "扫码登录哔哩哔哩，把视频全部分P已有的时间轴字幕保存为 Markdown，并导入 DeepTutor 沉浸式阅读当作可追问的伴读材料。"
+  },
+  "author": "FurinaEsE",
+  "license": "MIT",
+  "homepage": "https://github.com/FurinaEsE/deeptutor-bilibili-subtitles",
+  "source_url": "https://github.com/FurinaEsE/deeptutor-bilibili-subtitles",
+  "compatibility": {
+    "deeptutor": ">=1.7.7,<2",
+    "api": {
+      "tool": "1",
+      "http_route": "1",
+      "frontend_page": "1"
+    }
+  },
+  "permissions": {
+    "network": [
+      "passport.bilibili.com",
+      "api.bilibili.com",
+      "*.bilibili.com",
+      "*.hdslb.com"
+    ],
+    "storage": [
+      "plugin-data",
+      "plugin-frontend"
+    ],
+    "reading": [
+      "import-materials"
+    ],
+    "ui": [
+      "sandboxed-iframe"
+    ]
+  },
+  "dependencies": [
+    "segno==1.6.6"
+  ],
+  "extensions": [
+    {
+      "type": "tool",
+      "id": "bilibili_subtitles",
+      "entry_point": "deeptutor_bili_subtitles.worker"
+    },
+    {
+      "type": "http_route",
+      "id": "status",
+      "entry_point": "deeptutor_bili_subtitles.worker",
+      "path": "/status",
+      "methods": [
+        "GET"
+      ],
+      "auth": "authenticated"
+    },
+    {
+      "type": "frontend_page",
+      "id": "bilibili-subtitles",
+      "path": "/bilibili-subtitles",
+      "auth": "authenticated",
+      "manifest": "frontend/page.json"
+    }
+  ]
+}

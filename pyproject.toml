@@ -1,0 +1,47 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "deeptutor-bilibili-subtitles"
+version = "0.1.0"
+description = "A DeepTutor plugin for Bilibili QR sign-in, timestamped subtitle download, and immersive-reading import."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [
+  { name = "FurinaEsE" }
+]
+keywords = ["deeptutor", "plugin", "bilibili", "subtitles", "learning"]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Intended Audience :: End Users/Desktop",
+  "Intended Audience :: Education",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3 :: Only",
+  "Operating System :: OS Independent",
+  "Topic :: Education",
+]
+dependencies = [
+  "segno==1.6.6",
+]
+
+[project.urls]
+Homepage = "https://github.com/FurinaEsE/deeptutor-bilibili-subtitles"
+Source = "https://github.com/FurinaEsE/deeptutor-bilibili-subtitles"
+Issues = "https://github.com/FurinaEsE/deeptutor-bilibili-subtitles/issues"
+
+[tool.setuptools]
+include-package-data = true
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["deeptutor_bili_subtitles*"]
+
+[tool.setuptools.package-data]
+deeptutor_bili_subtitles = [
+  "deeptutor.plugin.json",
+  "frontend/*",
+]
+
