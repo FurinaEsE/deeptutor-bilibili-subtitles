@@ -286,7 +286,20 @@ class SubtitlesPlugin:
         return _result(
             True,
             "\n".join(lines),
-            {"bvid": video["bvid"], "title": video["title"], "total_pages": len(video["pages"])},
+            {
+                "bvid": video["bvid"],
+                "title": video["title"],
+                "owner": str(video.get("owner") or ""),
+                "total_pages": len(video["pages"]),
+                "pages": [
+                    {
+                        "page": int(page["page"]),
+                        "title": str(page.get("part") or ""),
+                        "duration_seconds": float(page.get("duration") or 0),
+                    }
+                    for page in video["pages"]
+                ],
+            },
         )
 
     def download_subtitles(self, source: str, pages: str = "", force: bool = False) -> dict[str, Any]:

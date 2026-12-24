@@ -24,6 +24,11 @@
     .status.wait::before { background:#ec8a18; }
     .status.warn { background:#ffe9ee; color:#9a2547; }
     .status.warn::before { background:#e44b76; }
+    .console-hint { margin:0 0 20px; padding:18px 20px; border:1px solid #b8dcf8; border-radius:18px; background:linear-gradient(135deg,#edf8ff,#eef3ff); }
+    .console-hint strong { display:block; margin-bottom:5px; font-size:17px; color:#0a4f95; }
+    .console-hint p { margin:5px 0; font-size:14px; }
+    .console-hint a { color:#075fb5; font-weight:700; text-underline-offset:3px; overflow-wrap:anywhere; }
+    .console-url { display:inline-block; margin-top:4px; padding:3px 7px; border-radius:6px; background:#ffffffb8; color:#16558c; font-family:"Cascadia Code",Consolas,monospace; font-size:13px; }
     p { line-height:1.8; margin:13px 0; font-size:15px; }
     blockquote { margin:15px 0; padding:13px 16px; background:#f1f7fd; border-left:4px solid var(--blue); border-radius:0 12px 12px 0; line-height:1.75; }
     code { font-family:"Cascadia Code",Consolas,monospace; background:#e8f0f9; padding:2px 6px; border-radius:6px; font-size:.92em; }
@@ -48,6 +53,12 @@
       <p class="sub">把 B 站视频字幕，变成可以追问的学习材料。</p>
     </div>
   </header>
+  <aside class="console-hint">
+    <strong>可视化操作台已提供点击流程</strong>
+    <p>扫码登录、查看分P、下载字幕、导入 DeepTutor 原生课程和 BiliSail 联动，都可以在桌面「B站字幕操作台」里直接点击完成。</p>
+    <p>如果还没有打开：双击桌面快捷方式，或<a href="http://127.0.0.1:8768/" target="_blank" rel="noopener">在本机浏览器打开操作台</a>。</p>
+    <span class="console-url">http://127.0.0.1:8768</span>
+  </aside>
   <section class="card" aria-live="polite">
     <div class='status'><strong>还没有登录哔哩哔哩</strong></div><p>在 DeepTutor 对话里对助手说：</p><blockquote>用 Bilibili 字幕插件扫码登录。</blockquote><p>登录二维码生成后，这个页面会直接显示，无需复制 Cookie。</p>
     <div class="steps">
@@ -55,9 +66,8 @@
       <div class="step"><div class="num">02 / KEEP</div><strong>保存完整时间轴</strong><span>读取平台已有的字幕轨道，保留逐句时间和 Markdown 文稿。</span></div>
       <div class="step"><div class="num">03 / LEARN</div><strong>导入原生定时媒体</strong><span>在沉浸式阅读里打开内嵌播放器或可跳转时间轴，边看边问。</span></div>
     </div>
-    <p class="small">安装 BiliSail 后，还可在对话里让助手打开它的原生窗口并排观看；DeepTutor 只读同步最近保存的播放时间，未将 BiliSail 播放器嵌入本页。</p>
   </section>
-  <footer><span>DeepTutor plugin · v0.3.0</span><span>只在官方哔哩哔哩域名请求，无遥测、无广告、无付费模型调用。</span></footer>
+  <footer><span>DeepTutor plugin · v0.4.1</span><span>只在官方哔哩哔哩域名请求，无遥测、无广告、无付费模型调用。</span></footer>
 </main>
 </body>
 </html>

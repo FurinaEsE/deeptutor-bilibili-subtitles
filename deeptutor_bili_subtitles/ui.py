@@ -99,6 +99,11 @@ def render_page(
     .status.wait::before {{ background:#ec8a18; }}
     .status.warn {{ background:#ffe9ee; color:#9a2547; }}
     .status.warn::before {{ background:#e44b76; }}
+    .console-hint {{ margin:0 0 20px; padding:18px 20px; border:1px solid #b8dcf8; border-radius:18px; background:linear-gradient(135deg,#edf8ff,#eef3ff); }}
+    .console-hint strong {{ display:block; margin-bottom:5px; font-size:17px; color:#0a4f95; }}
+    .console-hint p {{ margin:5px 0; font-size:14px; }}
+    .console-hint a {{ color:#075fb5; font-weight:700; text-underline-offset:3px; overflow-wrap:anywhere; }}
+    .console-url {{ display:inline-block; margin-top:4px; padding:3px 7px; border-radius:6px; background:#ffffffb8; color:#16558c; font-family:"Cascadia Code",Consolas,monospace; font-size:13px; }}
     p {{ line-height:1.8; margin:13px 0; font-size:15px; }}
     blockquote {{ margin:15px 0; padding:13px 16px; background:#f1f7fd; border-left:4px solid var(--blue); border-radius:0 12px 12px 0; line-height:1.75; }}
     code {{ font-family:"Cascadia Code",Consolas,monospace; background:#e8f0f9; padding:2px 6px; border-radius:6px; font-size:.92em; }}
@@ -123,6 +128,12 @@ def render_page(
       <p class="sub">把 B 站视频字幕，变成可以追问的学习材料。</p>
     </div>
   </header>
+  <aside class="console-hint">
+    <strong>可视化操作台已提供点击流程</strong>
+    <p>扫码登录、查看分P、下载字幕、导入 DeepTutor 原生课程和 BiliSail 联动，都可以在桌面「B站字幕操作台」里直接点击完成。</p>
+    <p>如果还没有打开：双击桌面快捷方式，或<a href="http://127.0.0.1:8768/" target="_blank" rel="noopener">在本机浏览器打开操作台</a>。</p>
+    <span class="console-url">http://127.0.0.1:8768</span>
+  </aside>
   <section class="card" aria-live="polite">
     {body}
     <div class="steps">

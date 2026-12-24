@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <meta name="panel-token" content="__PANEL_TOKEN__">
+  <meta name="panel-version" content="__PANEL_VERSION__">
+  <meta name="deep-tutor-url" content="__DEEPTUTOR_URL__">
+  <meta name="panel-port" content="__PANEL_PORT__">
+  <title>B站字幕操作台 · DeepTutor</title>
+  <link rel="stylesheet" href="/assets/panel.css">
+  <script defer src="/assets/panel.js"></script>
+</head>
+<body>
+  <div class="ambient ambient-a" aria-hidden="true"></div>
+  <div class="ambient ambient-b" aria-hidden="true"></div>
+  <div class="page-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brandmark" aria-hidden="true">
+          <span class="brand-b">B</span>
+          <span class="brand-spark"></span>
+        </div>
+        <div>
+          <p class="eyebrow">STUDY DESK <span>/</span> LOCAL CONSOLE</p>
+          <h1>B站字幕操作台</h1>
+        </div>
+      </div>
+      <div class="top-actions">
+        <span id="connectionPill" class="connection-pill is-connecting"><span class="dot"></span><span id="connectionText">连接操作台…</span></span>
+        <a class="btn btn-quiet" href="__DEEPTUTOR_URL__" target="_blank" rel="noopener">打开 DeepTutor <span aria-hidden="true">↗</span></a>
+      </div>
+    </header>
+
+    <section class="hero" aria-labelledby="heroTitle">
+      <div class="hero-copy">
+        <p class="hero-kicker"><span class="pulse-mark"></span> BILIBILI <span class="times">×</span> DEEPTUTOR</p>
+        <h2 id="heroTitle">把看课这件事，<br><span class="gradient-text">变成可点击的流程。</span></h2>
+        <p class="hero-desc">扫码登录、挑选分P、下载字幕、导入原生伴读，再到 BiliSail 查看当前进度。每个环节，现在都只需点一下。</p>
+      </div>
+      <div class="route-map" aria-hidden="true">
+        <div class="route-line"></div>
+        <div class="route-node"><span class="route-num">01</span><span class="route-name">登录</span><small>一次扫码</small></div>
+        <div class="route-node"><span class="route-num">02</span><span class="route-name">字幕</span><small>逐句时间轴</small></div>
+        <div class="route-node"><span class="route-num">03</span><span class="route-name">伴读</span><small>原生沉浸式</small></div>
+        <div class="route-node"><span class="route-num">04</span><span class="route-name">BiliSail</span><small>跟随进度</small></div>
+      </div>
+    </section>
+
+    <main class="dashboard">
+      <div class="column column-main">
+        <section class="card login-card" id="loginCard" aria-labelledby="loginTitle">
+          <div class="card-head">
+            <div class="step-badge">01</div>
+            <div class="card-heading">
+              <p class="card-kicker">ACCOUNT</p>
+              <h2 id="loginTitle">连接你的 B站账号</h2>
+            </div>
+          </div>
+
+          <div id="loginLoggedOut">
+            <p class="card-copy">用手机哔哩哔哩 App 扫码即可。登录凭据只保存在这台电脑的插件目录里，操作台和对话都不会显示 Cookie。</p>
+            <div class="inline-actions">
+              <button class="btn btn-primary" id="btnLoginStart" type="button">生成登录二维码</button>
+              <span class="tiny-note">二维码约 3 分钟内有效</span>
+            </div>
+          </div>
+
+          <div id="loginWaiting" hidden>
+            <div class="qr-layout">
+              <div class="qr-frame"><img id="qrImage" alt="哔哩哔哩扫码登录二维码" width="210" height="210"></div>
+              <div class="qr-copy">
+                <span class="state-chip is-waiting" id="loginStateChip"><span class="dot"></span><span id="loginStateText">等待扫码</span></span>
+                <h3>打开手机上的哔哩哔哩</h3>
+                <p>使用扫一扫对准左侧二维码，然后在手机上确认登录。</p>
+                <div class="polling-line"><span class="mini-spinner" aria-hidden="true"></span><span>正在自动检查登录结果…</span></div>
+                <button class="btn btn-quiet" id="btnQrRefresh" type="button">二维码有问题？换一张</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="loginLoggedIn" hidden>
+            <div class="account-banner">
+              <div class="avatar" id="accountAvatar" aria-hidden="true">B</div>
+              <div class="account-copy">
+                <span class="state-chip is-ok"><span class="dot"></span>已登录</span>
+                <h3 id="accountName">B站同学</h3>
+                <p>登录状态已就绪，可以查看分P、获取平台已有的字幕轨道。</p>
+              </div>
+              <button class="btn btn-quiet" id="btnLogout" type="button">退出登录</button>
+            </div>
+          </div>
+        </section>
+
+        <section class="card course-card" id="courseCard" aria-labelledby="courseTitle">
+          <div class="card-head">
+            <div class="step-badge">02</div>
+            <div class="card-heading">
+              <p class="card-kicker">COURSE &amp; CAPTIONS</p>
+              <h2 id="courseTitle">挑一门课，把字幕留下来</h2>
+            </div>
+          </div>
+          <form id="sourceForm" novalidate>
+            <label class="field-label" for="sourceInput">课程地址或 BV 号</label>
+            <div class="input-row">
+              <span class="input-icon" aria-hidden="true">⌕</span>
+              <input id="sourceInput" name="source" type="text" autocomplete="off" spellcheck="false" placeholder="例如 BV1mN411r7VM，或粘贴 bilibili.com/video/... 链接" aria-describedby="sourceHint">
+              <button class="btn btn-primary" id="btnListPages" type="submit">查看分P <span aria-hidden="true">→</span></button>
+            </div>
+            <p class="field-hint" id="sourceHint">支持 BV 号、B站视频链接和 b23.tv 短链。也可以直接在下方点选已下载的课程。</p>
+          </form>
+
+          <div id="courseNotice" class="notice" role="status" hidden></div>
+
+          <div id="pagesSection" class="pages-section" hidden>
+            <div class="video-summary">
+              <div class="video-cover" aria-hidden="true"><span>▶</span></div>
+              <div class="video-meta">
+                <p class="video-owner" id="videoOwner"></p>
+                <h3 id="videoTitle"></h3>
+                <p class="video-sub" id="videoSub"></p>
+              </div>
+            </div>
+            <div class="selection-bar">
+              <div class="selection-title">选择分P <span id="selectionCount" class="count-chip"></span></div>
+              <div class="selection-actions">
+                <button class="link-button" id="btnSelectAll" type="button">全选</button>
+                <span class="sep">·</span>
+                <button class="link-button" id="btnSelectNone" type="button">清空</button>
+              </div>
+            </div>
+            <div id="pagesList" class="pages-grid"></div>
+            <div class="course-actions">
+              <button class="btn btn-secondary" id="btnDownload" type="button"><span class="btn-icon" aria-hidden="true">↓</span>下载所选字幕</button>
+              <label class="force-check" for="forceDownload"><input id="forceDownload" type="checkbox"><span>重新下载已保存分P</span></label>
+              <div class="action-separator" aria-hidden="true"></div>
+              <label class="sr-only" for="importMode">导入方式</label>
+              <select id="importMode" class="mode-select">
+                <option value="native">原生定时媒体 · 推荐</option>
+                <option value="text">纯文本稿 · 兼容</option>
+              </select>
+              <button class="btn btn-primary" id="btnImport" type="button"><span class="btn-icon" aria-hidden="true">✦</span>导入 DeepTutor</button>
+            </div>
+          </div>
+
+          <div id="downloadResult" class="notice" role="status" hidden></div>
+          <div id="importResult" class="import-result" hidden>
+            <div>
+              <span class="result-check">✓</span>
+              <div><strong>已导入 DeepTutor</strong><p id="importText"></p></div>
+            </div>
+            <a class="btn btn-dark" id="openWorkspace" href="__DEEPTUTOR_URL__" target="_blank" rel="noopener">打开课程工作区 <span aria-hidden="true">↗</span></a>
+          </div>
+          <p class="footnote">只读取 B站视频已有的字幕轨道，不下载视频、不做语音识别或 OCR。原生模式会保存逐句时间轴，供 DeepTutor 内嵌播放器与伴读使用。</p>
+        </section>
+
+        <section class="card library-card" id="libraryCard" aria-labelledby="libraryTitle">
+          <div class="card-head">
+            <div class="step-badge is-soft">03</div>
+            <div class="card-heading">
+              <p class="card-kicker">YOUR LIBRARY</p>
+              <h2 id="libraryTitle">已经下载的课程</h2>
+            </div>
+            <button class="icon-button" id="btnRefreshLibrary" type="button" aria-label="刷新课程列表" title="刷新课程列表">↻</button>
+          </div>
+          <p class="card-copy">点击课程即可把 BV 号带回上方。字幕缓存、逐句时间轴和原生导入记录都留在本机。</p>
+          <div id="historyEmpty" class="empty-state" hidden>
+            <span class="empty-mark" aria-hidden="true">▤</span>
+            <div><strong>还没有字幕缓存</strong><p>从上方输入一门课开始；下载过的课程会出现在这里。</p></div>
+          </div>
+          <div id="workspaceList" class="workspace-list"></div>
+        </section>
+      </div>
+
+      <aside class="column column-side">
+        <section class="card watch-card" id="watchCard" aria-labelledby="watchTitle">
+          <div class="watch-glow" aria-hidden="true"></div>
+          <div class="card-head watch-head">
+            <div class="step-badge is-watch">04</div>
+            <div class="card-heading">
+              <p class="card-kicker">BILISAIL LIVE CONTEXT</p>
+              <h2 id="watchTitle">现在讲到哪一句？</h2>
+            </div>
+          </div>
+          <p class="watch-copy">BiliSail 原生播放器专注看课，DeepTutor 专注讲解。打开 BiliSail，在它本地保存的续播位置里找到当前字幕和上下文。</p>
+          <div class="watch-actions">
+            <button class="btn btn-watch-primary" id="btnOpenBilisail" type="button"><span class="window-glyph" aria-hidden="true">▣</span>打开 BiliSail</button>
+            <button class="btn btn-watch-quiet" id="btnCurrent" type="button">读取当前进度 <span aria-hidden="true">↻</span></button>
+          </div>
+          <label class="watch-field-label" for="watchSource">只看某门课（可留空）</label>
+          <input id="watchSource" class="watch-input" type="text" autocomplete="off" spellcheck="false" placeholder="留空 = BiliSail 最近观看；或填 BV 号">
+
+          <div id="watchEmpty" class="watch-empty">
+            <div class="signal-art" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+            <strong>等待读取播放进度</strong>
+            <p>先在 BiliSail 打开课程并播放几秒；然后点击上面的「读取当前进度」。</p>
+          </div>
+          <div id="watchNotice" class="watch-notice" role="status" hidden></div>
+          <div id="watchResult" hidden>
+            <div class="watch-video">
+              <span class="watch-bv" id="watchBvid"></span>
+              <h3 id="watchTitleText"></h3>
+              <p id="watchPart"></p>
+            </div>
+            <div class="progress-block">
+              <div class="progress-numbers"><span class="progress-now" id="watchPosition">00:00</span><span id="watchDuration"> / 00:00</span></div>
+              <progress id="watchProgress" max="100" value="0">0%</progress>
+              <div class="progress-meta"><span id="watchFreshness"></span><span id="watchPercent"></span></div>
+            </div>
+            <div class="cue-current" id="cueCurrent">
+              <div class="cue-label"><span class="cue-live-dot"></span>当前句 <span id="cueTime"></span></div>
+              <p id="cueText"></p>
+            </div>
+            <div id="watchInsight" class="watch-insight" hidden></div>
+            <div class="context-head"><span>附近的字幕</span><span class="tiny-rule"></span></div>
+            <div id="watchContext" class="cue-context"></div>
+            <p id="watchNote" class="watch-footnote"></p>
+          </div>
+        </section>
+
+        <section class="card tip-card">
+          <div class="tip-mark" aria-hidden="true">✦</div>
+          <div>
+            <p class="card-kicker">A LITTLE PROMPT</p>
+            <h2>把这一句讲给我听</h2>
+            <p class="card-copy">读取到当前字幕后，回到 DeepTutor 这样问：</p>
+            <div class="prompt-chips">
+              <span>“刚才这句是什么意思？”</span>
+              <span>“用生活例子解释一下”</span>
+              <span>“出两道题检查我懂了没”</span>
+            </div>
+          </div>
+        </section>
+
+        <section class="card privacy-card">
+      <div class="privacy-row"><span class="privacy-icon" aria-hidden="true">⌂</span><div><strong>只在本机，不联网外传</strong><p>操作台只监听 127.0.0.1，每次启动都会生成新的随机校验令牌。凭据由插件保管，页面永远拿不到 Cookie。</p></div></div>
+        </section>
+      </aside>
+    </main>
+
+    <footer class="footer">
+      <span>B站字幕操作台 <span class="footer-dot">·</span> DeepTutor 插件 <span id="footerVersion">v__PANEL_VERSION__</span></span>
+      <span>仅本机可访问 <span class="footer-dot">·</span> 不抓取视频 <span class="footer-dot">·</span> 无广告、无遥测</span>
+    </footer>
+  </div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "deeptutor-bilibili-subtitles"
-version = "0.3.0"
-description = "A DeepTutor plugin for Bilibili QR sign-in, timed subtitle download, native immersive-reading playback, and read-only BiliSail progress-aware tutoring."
+version = "0.4.1"
+description = "A DeepTutor plugin for Bilibili QR sign-in, timed subtitle download, native immersive-reading playback, read-only BiliSail progress-aware tutoring, and a clickable local control panel."
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
@@ -43,4 +43,5 @@ include = ["deeptutor_bili_subtitles*"]
 deeptutor_bili_subtitles = [
   "deeptutor.plugin.json",
   "frontend/*",
+  "panel_assets/*",
 ]

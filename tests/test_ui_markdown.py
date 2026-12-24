@@ -42,6 +42,8 @@ class UiTests(unittest.TestCase):
         self.assertNotIn("<img src=x", page)
         self.assertIn("&lt;img src=x onerror=&quot;alert(1)&quot;&gt;", page)
         self.assertNotIn("<script", page.lower())
+        self.assertIn("可视化操作台已提供点击流程", page)
+        self.assertIn('href="http://127.0.0.1:8768/"', page)
 
     def test_qr_page_has_no_plaintext_key_and_no_script(self) -> None:
         page = render_page("waiting", qr_svg='<svg xmlns="http://www.w3.org/2000/svg"><rect/></svg>')

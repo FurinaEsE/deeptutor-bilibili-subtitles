@@ -146,6 +146,9 @@ class DownloadTests(TemporaryPlugin):
         result = self.plugin.execute({"action": "list_pages", "source": BV})
         self.assertTrue(result["success"])
         self.assertEqual(result["metadata"]["total_pages"], 3)
+        self.assertEqual(result["metadata"]["owner"], "测试UP")
+        self.assertEqual(result["metadata"]["pages"][0]["title"], "第一讲 极限")
+        self.assertEqual(result["metadata"]["pages"][1]["duration_seconds"], 120.0)
         self.assertIn("第 2 P", result["content"])
         self.assertNotIn("private-session", str(result))
 
@@ -338,7 +341,7 @@ class DownloadTests(TemporaryPlugin):
         self.assertEqual(dispatch({"operation": "describe_tool"})["definition"]["name"], "bilibili_subtitles")
         self.assertEqual(dispatch({"operation": "nope"})["error"].split(":")[0], "Unsupported plugin operation")
         http = dispatch({"operation": "handle_http", "http": {"method": "GET"}})["http"]
-        self.assertEqual((http["status"], http["body"]["version"]), (200, "0.3.0"))
+        self.assertEqual((http["status"], http["body"]["version"]), (200, "0.4.1"))
         self.assertIsInstance(http["body"]["logged_in"], bool)
 
     def test_import_failure_is_a_tool_error_not_a_crash(self) -> None:

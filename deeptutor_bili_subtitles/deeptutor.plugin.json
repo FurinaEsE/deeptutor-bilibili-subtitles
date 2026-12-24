@@ -2,7 +2,7 @@
   "schema_version": "deeptutor.plugin/v1",
   "id": "io.github.furinaese.bilibili-subtitles",
   "name": "Bilibili Subtitles · 哔哩哔哩字幕助手",
-  "version": "0.3.0",
+  "version": "0.4.1",
   "description_i18n": {
     "en": "Sign in to Bilibili by QR, fetch existing timed subtitles for every part of a video, import them into DeepTutor's native timed immersive-reading player, optionally open the installed BiliSail desktop window, and read BiliSail's local playback checkpoint to ask about the current subtitle.",
     "zh": "扫码登录哔哩哔哩，读取视频全部分P已有的时间轴字幕并导入 DeepTutor 原生定时媒体；还可按需打开已安装的 BiliSail 原生窗口，并只读其本地续播进度，围绕当前字幕向伴读提问。"

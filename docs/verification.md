@@ -1,6 +1,6 @@
 # 验收记录
 
-本页记录实际执行过的验证。最新版本：**0.3.0（BiliSail 原生窗口与只读进度桥）**；验证日期：2026-12-24。0.2.0 的原生定时导入验收保留在下方作为回归基线。
+本页记录实际执行过的验证。最新版本：**0.4.1（可视化操作台）**；验证日期：2026-12-24。0.3.0 的 BiliSail 原生窗口与只读进度桥、0.2.0 的原生定时导入验收保留在下方作为回归基线。
 
 ## 环境
 
@@ -22,6 +22,22 @@ $env:PYTHONPATH = (Get-Location).Path
 - 覆盖 BV/URL/短链解析、分P选择、字幕轨道优先级、字幕 CDN 主机校验、逐句时间清洗与 `cues.json` 缓存、默认原生导入、旧式纯文本兼容、导入桥、Markdown 安全、无脚本页面、前端资源契约，以及 BiliSail 可执行文件定位、进程去重、非阻塞启动参数、只读进度查询、字幕时间匹配、格式化与错误提示。
 - 用 DeepTutor 1.7.7 的 `parse_manifest` 与 `parse_frontend_page_manifest`/`resolve_frontend_page_asset` 验证了真实安装清单和页面资产。
 - 单元测试使用本地假数据和 mock，不代表对 B 站接口稳定性的保证。
+
+## 0.4.1 可视化操作台
+
+- **界面与边界**：DeepTutor 的插件 `frontend_page` 运行在 `CSP connect-src 'none'; frame-src 'none'` 的沙箱中，且其插件路由只返回 JSON；无法在该页面里直接驱动启动本机服务、B站登录、DeepTutor 导入或 BiliSail。因此 0.4.1 随插件提供一个独立的本机网页「B站字幕操作台」：标准库 `ThreadingHTTPServer` 仅监听 `127.0.0.1:8768`，静态资源打包在 wheel 里，无 Node 或外部 CDN。插件自己的 DeepTutor 页面只加一张指向该地址的提示卡，原有扫码流程仍保留。
+- **自动化**：`node --check deeptutor_bili_subtitles/panel_assets/panel.js` 通过；`unittest discover -s tests -v` 在安装版 0.3.0 的隔离环境（Python 加载当前源码）运行 **71 项测试通过**（`Ran 71 tests in 0.611s ... OK`）。新增 14 项操作台测试覆盖首页/资产、CSP、状态脱敏、同源与会话级随机令牌校验、非法输入、分P选择、原生/纯文本导入路由、自动分批的剩余分P、无进展提示、不泄密错误以及 BiliSail 当前上下文路由。
+- **源码预览在真实浏览器中的验收**：使用 `python -m deeptutor_bili_subtitles.panel --port 8768 --no-browser` 启动候选源码，在 Windows Edge 中打开 `http://127.0.0.1:8768/`。页面正确显示已登录账号昵称「薄荷的逗猫棒」、12 个已下载分P的课程卡片、扫码/退出入口、课程输入框、BiliSail 和读取进度按钮，布局在 2560×1392 桌面无溢出遮挡。
+- **实际点击**：在可访问性树中把 `BV1mN411r7VM` 填入课程输入框并点击「查看分P」，界面成功列出 UP 主、标题、12/12 个分P、各P时长、字幕条数和已缓存标记；在「只看某门课」自动填入该 BV 后点击「读取当前进度」，得到针对性的“BiliSail 本地进度里还没有 BV1mN411r7VM”提示；清空该输入再次点击，界面成功读取到 BiliSail 最近的真实进度行（随机首页预览 BV、时长约 21 秒前保存、00:00 续播点），并按“这个视频没有字幕缓存”给出下载字幕的下一步提示。该 BiliSail 记录是应用首页预览的零位置记录，不是对真实课程播放逐句同步的证明。
+- **未冒称完成的验收**：可交互点击验证先在候选源码服务器上完成，随后又用真实安装版的快捷方式启动并验证页面加载。可视界面没有对真实付费/直播等未支持内容、跨机访问或所有二维码过期分支进行新的端到端认证；这些由单元边界测试或上游状态机兜底。操作台只调用本机已经验证的插件动作，不新增解析算法、视频下载、ASR/OCR 或 BiliSail 修改。
+
+### 0.4.1 最终安装态
+
+- 最终打包前修正了操作台对令牌的说明文案（令牌是会话级随机值，不是一次性），将修正版定为 **0.4.1** 并重新生成带蓝色提示卡的插件页面。用开发环境的构建工具生成并校验 `deeptutor_bilibili_subtitles-0.4.1-py3-none-any.whl`（**91,269 字节**，SHA-256 `089993322600d854d6d1fafe031dc32f7e204c96ae9d779808cbd08d15de0130`）和 sdist（108,915 字节，SHA-256 `fc4236ef6e0c3670688389e442b0a430b4615b7db01e37b253f83e7748d749c8`）。构建输出列出的 wheel 文件包含 `panel.py`、`panel_assets/{index.html,panel.css,panel.js}` 以及更新后的 `frontend/index.html`。
+- 停止预览服务、DeepTutor 和本地嵌入服务并确认 8768/3782/8001/11500 没有监听，然后用宿主 DeepTutor 1.7.7 的 `plugin install --sha256 <wheel hash>` 安装。安装返回 `action="installed"`、`version="0.4.1"`，随后 `plugin approve` 与 `plugin enable` 成功；`plugin info` 显示 `status="enabled"`、`distribution="managed"`，隔离环境是 `runtime\data\user\plugins\io.github.furinaese.bilibili-subtitles\versions\0.4.1\venv`。
+- 重启 DeepTutor 与本地嵌入服务；实测 `http://localhost:3782/` 最终返回 200、`http://127.0.0.1:8001/health/ready` 返回 200、本地嵌入 `http://127.0.0.1:11500/health` 返回 200。用安装环境自己的 `python.exe` 导入确认路径在 `versions\0.4.1\venv\Lib\site-packages\deeptutor_bili_subtitles`、`__version__ == "0.4.1"`，且 wheel 的三份操作台静态资源与含蓝色提示卡的 `frontend/index.html` 确实存在。
+- 用安装环境执行 `python -m deeptutor_bili_subtitles.panel --install-shortcut`，实际创建 `C:\Users\Cannee1\Desktop\B站字幕操作台.lnk`、开始菜单同名快捷方式和 Startup 目录的 `--no-browser` 静默启动快捷方式（目标均为安装的 `versions\0.4.1\venv\Scripts\pythonw.exe`）。通过真实桌面快捷方式启动后，`http://127.0.0.1:8768/api/state` 返回 200：`version=0.4.1`、`logged_in=true`、`username=薄荷的逗猫棒`、已缓存下载 1 项；监听进程为安装环境的 `pythonw.exe`。Edge 中实际显示安装版页脚「DeepTutor 插件 v0.4.1」和 12/12P 的原生课程缓存，非旧预览版本。DeepTutor 中已登录浏览器访问插件页面时继续由宿主鉴权，未在文档中记录任何会话凭据。
+- 升级只替换插件与静态页面，原 B站登录态、字幕缓存、DeepTutor 原生工作区和 BiliSail 配置均保留。发布前**没有**用真实账号通过操作台执行退出登录、再下载课程或再导入 DeepTutor 等有外部副作用的操作；这些按钮到已持久化动作的衔接由 14 项操作台测试覆盖，底层登录、字幕下载、原生导入和伴读则由前序真实端到端验收覆盖。界面真机点击验收实际执行的是只读的「查看分P」「读取当前进度」与页面/资源加载。
 
 ## 0.3.0 BiliSail 原生窗口与进度桥
 
