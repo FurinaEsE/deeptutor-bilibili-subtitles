@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.3.0] - 2026-12-24
+
+### Added
+
+- 可选接入 [BiliSail](https://github.com/CKopoer/BiliSail) 桌面客户端：`bilisail_open` 按 Windows 卸载注册信息或 `BILISAIL_EXE` 定位已安装的 `bilisail.exe`，以独立进程打开原生窗口；已经在运行时只返回现有 PID，不重复启动。该动作不传猜测的深链参数，也不内嵌 BiliSail。
+- `bilisail_current` 以 SQLite `mode=ro` 只读 BiliSail 的 `playback_progress`，结合插件保存的 `cues.json` 返回最近保存的 BV/分P/CID/进度、当前字幕、上下句和上下文。工具明确提示这是约 5 秒一次的续播检查点，不是内存实时时钟。
+- Windows 进程检测按系统代码页解码 `tasklist` 输出，兼容中文等本地化系统；不打印任何 Cookie 或 BiliSail 设置。
+- 补充 BiliSail 启动、进程去重、显式覆盖、错误提示和工具结果测试；文档披露原生窗口为外部应用、不是 DeepTutor 内嵌，以及实例/进程退出边界。
+
+### Verification
+
+- 本机 Windows、BiliSail 1.3.4001、DeepTutor 1.7.7：自动定位 `D:\Program Files\BiliSail\bilisail.exe`；停止后通过插件启动全新 BiliSail 进程，窗口出现且响应；运行中再次调用返回 `already_running: true` 与同一 PID。
+- 真实 BiliSail 首次生成 `%APPDATA%\dev.bilisail\BiliSail\bilisail.sqlite` 后，桥接模块通过只读连接确认 `playback_progress` 表存在；空表时返回可操作的 `BILISAIL_NO_PROGRESS`。随后应用记录了一条首页预览的零位置进度，真实 worker 成功读取 BV、CID、时长与保存年龄，并正确提示该视频尚无字幕缓存；全过程未写入数据库。非零位置的真实播放匹配未冒称完成，自动化测试用临时数据库覆盖。
+- 自动测试见 [docs/verification.md](./docs/verification.md)。
+
 ## [0.2.0] - 2026-12-24
 
 ### Added

@@ -11,6 +11,14 @@ from typing import Any, Mapping
 import segno
 
 from . import PAGE_URL, PLUGIN_ID, TOOL_ID, __version__
+from .bilisail import (
+    BiliSailError,
+    describe_snapshot,
+    find_bilisail_database,
+    launch_bilisail,
+    read_bilisail_progress,
+    snapshot_from_progress,
+)
 from .client import (
     BiliAuthError,
     BiliClient,
@@ -30,10 +38,15 @@ TOOL_DEFINITION: dict[str, Any] = {
         "哔哩哔哩字幕助手。用户提到 B 站/Bilibili 网课、视频字幕、扫码登录或把视频字幕"
         "导入 DeepTutor 伴读时使用。支持：扫码登录（login_start 然后 login_status）、"
         "检查登录状态、退出登录、列出视频分P、下载平台已有的时间轴字幕、把字幕导入 "
-        "DeepTutor 沉浸式阅读的原生定时媒体（B站内嵌播放器+可跳转时间轴）。只读取已有字幕，不下载视频/音频，"
+        "DeepTutor 沉浸式阅读的原生定时媒体（B站内嵌播放器+可跳转时间轴）。还支持只读连接 BiliSail "
+        "桌面客户端的本地续播进度：当用户说正在用 BiliSail 看课、问「现在讲到哪里/当前这句是什么意思」时，"
+        "用 bilisail_current 取回最近保存的时间点和逐句字幕上下文。若用户想用 BiliSail 原生播放器观看，"
+        "可先用 bilisail_open 打开已安装的 BiliSail 窗口，再把窗口与 DeepTutor 并排；它不会内嵌播放器，"
+        "也不能通过命令行直接定位某个视频。只读取已有字幕，不下载视频/音频，"
         "不做语音识别/OCR，不能凭空生成视频没有的字幕。工具只返回状态，绝不返回 Cookie。"
         "典型流程：login_start → 请用户在插件页面扫码 → 用户确认后 login_status → "
-        "download_subtitles → import_to_library。"
+        "download_subtitles → import_to_library；用 BiliSail 观看时先 bilisail_open，播放几秒后再调用 "
+        "bilisail_current 获取最近保存的播放位置和对应字幕，并明确这是约5秒一次的落盘检查点。"
     ),
     "parameters": [
         {
@@ -43,7 +56,9 @@ TOOL_DEFINITION: dict[str, Any] = {
                 "要执行的操作：login_start 生成扫码登录二维码；login_status 检查登录/扫码结果；"
                 "logout 退出并清除插件保存的登录会话；list_pages 列出视频分P；"
                 "download_subtitles 下载已有字幕并保存逐句时间轴到插件目录；import_to_library "
-                "把已下载字幕导入 DeepTutor 沉浸式阅读，默认创建/更新原生定时媒体工作区。"
+                "把已下载字幕导入 DeepTutor 沉浸式阅读，默认创建/更新原生定时媒体工作区；"
+                "bilisail_current 只读 BiliSail 的本地播放进度，返回对应字幕及上下文，不修改 BiliSail；"
+                "bilisail_open 打开已安装的 BiliSail 原生窗口（若已在运行则只返回进程信息）。"
             ),
             "required": True,
             "enum": [
@@ -53,6 +68,8 @@ TOOL_DEFINITION: dict[str, Any] = {
                 "list_pages",
                 "download_subtitles",
                 "import_to_library",
+                "bilisail_current",
+                "bilisail_open",
             ],
         },
         {
@@ -61,6 +78,7 @@ TOOL_DEFINITION: dict[str, Any] = {
             "description": (
                 "B站视频的 BV 号（如 BV1xx...）、bilibili.com 视频链接或 b23.tv 短链。"
                 "list_pages、download_subtitles、import_to_library 需要；链接里的 ?p= 可指定起始分P。"
+                "bilisail_current 可省略，省略时读取 BiliSail 最近看的任意视频；提供时只匹配这个视频。"
             ),
             "required": False,
             "default": "",
@@ -583,6 +601,10 @@ class SubtitlesPlugin:
                 return self.login_status()
             if action == "logout":
                 return self.logout()
+            if action == "bilisail_current":
+                return self.bilisail_current(source=str(arguments.get("source") or "").strip())
+            if action == "bilisail_open":
+                return self.bilisail_open()
             if action in {"list_pages", "download_subtitles", "import_to_library"}:
                 source = str(arguments.get("source") or "").strip()
                 if not source:
@@ -609,6 +631,55 @@ class SubtitlesPlugin:
                 f"哔哩哔哩字幕助手内部错误（{type(exc).__name__}）：{exc}",
                 {"error_code": "INTERNAL_ERROR"},
             )
+
+    def bilisail_current(self, source: str = "") -> dict[str, Any]:
+        """Report the saved BiliSail position and matching cached subtitle.
+
+        The progress database is opened read-only with ``PRAGMA query_only``;
+        no BiliSail process is attached to and no Cookie or account token is
+        read. BiliSail may lag by one five-second checkpoint or be stale after
+        the user pauses or closes it.
+        """
+
+        bvid = ""
+        if source:
+            parsed = resolve_source(self.client, source)
+            bvid = str(parsed.get("bvid") or "")
+        try:
+            database = find_bilisail_database()
+            progress = read_bilisail_progress(database, bvid=bvid)
+        except BiliSailError as exc:
+            return _result(False, exc.message, {"error_code": exc.code, "source": "BiliSail"})
+        snapshot = snapshot_from_progress(progress, self.store.load_cues(progress.bvid), now=self.now())
+        metadata = dict(snapshot)
+        metadata["database"] = str(database)
+        return _result(True, describe_snapshot(snapshot), metadata)
+
+    def bilisail_open(self) -> dict[str, Any]:
+        """Open the user's BiliSail native window alongside DeepTutor.
+
+        This is an explicit process launch of the installed application, not
+        an embedded player. It does not take a source argument because the
+        Windows client exposes no verified command-line deep link for a BV.
+        """
+
+        try:
+            opened = launch_bilisail()
+        except BiliSailError as exc:
+            return _result(False, exc.message, {"error_code": exc.code, "source": "BiliSail"})
+        if opened.get("already_running"):
+            content = (
+                f"BiliSail 原生窗口已经在运行（PID {opened.get('pid', '?')}）。"
+                "请把它与 DeepTutor 并排放置，在 BiliSail 中打开课程并播放；"
+                "之后我可以读取它保存的当前时间和对应字幕。"
+            )
+        else:
+            content = (
+                f"已启动 BiliSail 原生窗口（PID {opened.get('pid', '?')}）：{opened.get('executable', '')}。"
+                "请把 BiliSail 与 DeepTutor 并排（Win+← / Win+→），在 BiliSail 中打开课程并播放几秒；"
+                "之后我可以读取它保存的当前时间和对应字幕。"
+            )
+        return _result(True, content, {"source": "BiliSail", **opened})
 
     def http(self, http_request: Mapping[str, Any]) -> dict[str, Any]:
         account = self.store.load_account() or {}

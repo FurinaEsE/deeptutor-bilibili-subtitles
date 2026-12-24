@@ -1,10 +1,12 @@
 # DeepTutor · 哔哩哔哩字幕助手
 
-[![Status: v0.2.0](https://img.shields.io/badge/status-v0.2.0-fb7299)](#)
+[![Status: v0.3.0](https://img.shields.io/badge/status-v0.3.0-fb7299)](#)
 [![License: MIT](https://img.shields.io/badge/license-MIT-2f81f7)](./LICENSE)
 [![Python: 3.11+](https://img.shields.io/badge/python-3.11%2B-3776ab)](./pyproject.toml)
 
 一个本地优先的 [DeepTutor](https://github.com/HKUDS/DeepTutor) 第三方插件：在 DeepTutor 里扫一次哔哩哔哩二维码，把 B 站视频已有的时间轴字幕保存成 Markdown 和原始逐句时间轴，再默认导入「沉浸式阅读」的**原生定时媒体**工作区——内嵌 B 站播放器、可点击定位的时间轴和 AI 伴读放在同一个页面里。
+
+从 **v0.3.0** 起，DeepTutor 还能在对话里**打开已安装的 [BiliSail](https://github.com/CKopoer/BiliSail) 桌面原生窗口**，让你把它与 DeepTutor 并排观看；插件同时**只读**它的本地续播进度。你在 BiliSail 看课时问“刚才这句什么意思”，助手能按最近保存的播放时间找到对应字幕和上下文，再结合课程讲解。BiliSail 窗口不在 DeepTutor 网页内部，也不会把它的原生播放器嵌入网页。
 
 > 只读取平台已经提供的字幕轨道。**不下载音视频、不做语音识别、不读取画面/幻灯片/烧录硬字幕、不绕过会员或 DRM。** 如果某个视频没有任何可见的字幕轨道，插件会明确告诉你，而不是伪造字幕。
 
@@ -16,6 +18,7 @@
 - **批量处理、可续跑**：默认处理全部分P；每次最多工作约 42 秒，剩余分P会列在结果里，再让助手继续即可。重复处理会跳过已保存的字幕，`force=true` 可重新拉取。
 - **导入原生定时媒体（默认）**：调用 DeepTutor 自己的 `ReadingStore.ingest_units(render_mode="video", unit="segment")` 和 `ReadingCatalogStore.upsert_material(source_kind="bilibili")`，按视频建立/复用 `B站原生播放｜<视频标题>` 工作区。每个分P是一个原生视频资料，带逐句时间引用，可使用内嵌播放器、资源目录、字幕搜索和阅读伴读。
 - **兼容纯文本模式**：`import_to_library(mode="text")` 仍可把 Markdown 课文导入旧式 `B站课程｜…` 工作区，适合旧缓存或不需要播放器的场景；默认不创建这种重复的纯文本副本。
+- **打开 BiliSail 原生窗口并联动（可选）**：`bilisail_open` 启动已安装的 BiliSail（通过 Windows 卸载注册信息或 `BILISAIL_EXE` 定位，已运行时不重复启动）；`bilisail_current` 只读 BiliSail 自己的 `playback_progress` 表，按 BV 号匹配最近观看的分P、CID 与保存位置，返回当前/上一句/下一句字幕。不读取 BiliSail 的 Cookie、设置或账号令牌，也不写入它的数据库；不同时安装 BiliSail 也能正常使用其他功能。
 - **无额外服务或模型 API Key**：只需要 DeepTutor 1.7.7+ 和网络访问 B 站；二维码在本机生成，没有遥测、广告或付费模型调用。
 
 ## 工作原理
@@ -35,6 +38,13 @@ ReadingStore.ingest_units(render_mode="video", unit="segment")
              │
              ▼
 「沉浸式阅读」里的 B站原生播放工作区 → 内嵌播放器 + 时间轴 + 阅读伴读
+
+（可选）对话调用 bilisail_open → BiliSail 原生窗口与 DeepTutor 并排
+        │
+BiliSail 播放课 → 本地 bilisail.sqlite 续播检查点
+        │  只读 playback_progress + 插件已缓存的 cues.json
+        ▼
+DeepTutor 对话调用 bilisail_current → 当前字幕与上下文 → 按时间讲解
 ```
 
 - 插件由 DeepTutor 插件管理器以独立虚拟环境运行，不把第三方依赖装入宿主 Python。
@@ -50,6 +60,7 @@ ReadingStore.ingest_units(render_mode="video", unit="segment")
 | Python | 插件包声明 `>=3.11`；不需要改宿主的 Python 依赖 |
 | 网络 | 可访问 `passport.bilibili.com`、`api.bilibili.com` 及 B 站字幕 CDN（`*.hdslb.com`） |
 | 账号 | 你自己的 B 站账号；能正常看到目标视频的字幕才可抽取 |
+| BiliSail（可选） | 仅原生窗口与进度联动需要：从 [BiliSail Releases](https://github.com/CKopoer/BiliSail/releases) 安装；Windows 上已验证自动定位和启动，macOS/Linux 的启动路径未实测 |
 
 > 目前端到端实测在 Windows 上完成。代码使用 `pathlib` 和跨平台 venv 布局，macOS/Linux 理论上可用，但尚未在这些平台发布实测报告。
 
@@ -59,7 +70,7 @@ ReadingStore.ingest_units(render_mode="video", unit="segment")
 
 ```powershell
 $dt = 'D:\Program Files\DeepTutor'
-$wheel = 'C:\Downloads\deeptutor_bilibili_subtitles-0.2.0-py3-none-any.whl'
+$wheel = 'C:\Downloads\deeptutor_bilibili_subtitles-0.3.0-py3-none-any.whl'
 
 # 1) 安装到 DeepTutor 的隔离插件环境（建议先关闭正在运行的 DeepTutor Web）
 & "$dt\.venv\Scripts\deeptutor.exe" plugin install $wheel
@@ -108,19 +119,21 @@ $wheel = 'C:\Downloads\deeptutor_bilibili_subtitles-0.2.0-py3-none-any.whl'
 
 > 先列出 `BV1mN411r7VM` 的分P。只下载第 1、3–5 P 的字幕，再导入沉浸式阅读。
 
-助手对应的三个动作：
+助手对应的动作：
 
 | 工具 action | 作用 |
 | --- | --- |
 | `list_pages` | 读视频标题、UP 主、所有分P的时长 |
 | `download_subtitles` | 读取已有字幕轨道并保存 Markdown 和原始 `cues.json`；支持 `pages="1,3-5"`、`force=true` |
 | `import_to_library` | 默认把已下载的逐句时间轴导入/更新为以 BV 号识别的「B站原生播放｜…」工作区；`mode="text"` 兼容旧式纯文本导入 |
+| `bilisail_open` | 打开已安装的 BiliSail 原生窗口（已运行则返回现有 PID）；不自动定位视频，也不传猜测的深链参数 |
+| `bilisail_current` | 只读 BiliSail 最近保存的播放时间，并按 CID 对照已缓存字幕，返回当前位置与附近句子；可选 `source` 只匹配某个 BV |
 
 如果一次只处理了一部分分P，结果会列出 `pending_pages`。对助手说「继续处理剩余分P」即可再次调用。
 
 ### 3. 开始伴读
 
-升级到 0.2.0 后，在 DeepTutor 对话里说：
+使用 0.2.0 起提供的原生导入后，在 DeepTutor 对话里说：
 
 > 用 Bilibili 字幕插件把 `BV1mN411r7VM` 全部分P按原生定时媒体导入沉浸式阅读。
 
@@ -134,6 +147,23 @@ $wheel = 'C:\Downloads\deeptutor_bilibili_subtitles-0.2.0-py3-none-any.whl'
 
 **能力边界仍然不变：**伴读看到的是字幕文本，不是视频帧；它看不到幻灯片、板书、动画或烧录硬字幕，也听不到没有进入字幕轨的声音。需要时请把关键截图、讲义或自己的描述补充给它。插件只使用 B 站已经提供的字幕，不下载媒体、不做 ASR/OCR、不绕过登录、付费或 DRM 限制。
 
+### 4. 可选：用 BiliSail 看课，让 DeepTutor 知道播到哪里
+
+[BiliSail](https://github.com/CKopoer/BiliSail) 是另一个独立的跨平台 B 站第三方客户端。本插件不打包、不修改、也不内嵌它的原生播放器；它负责实际播放，DeepTutor 负责字幕、时间戳和伴读。请先到 [BiliSail Releases](https://github.com/CKopoer/BiliSail/releases) 安装。插件也不需要你登录 BiliSail 的开发者工具。
+
+1. 确认当前 DeepTutor 字幕缓存包含你要看的视频；例如先在对话里让助手下载 `BV1mN411r7VM` 的字幕。原生工作区不是此功能的前置条件，已缓存 `cues.json` 即可。
+2. 在 DeepTutor 对话里说「用 BiliSail 打开课程，我要并排看」，助手会调用 `bilibili_subtitles(action="bilisail_open")` 启动原生窗口。自己从开始菜单打开也可以。把两个窗口并排（Windows 可用 `Win+←` / `Win+→`）。
+3. 在 BiliSail 中打开同一课程并播放到想理解的位置，例如停在 `01:30` 左右。由于尚未发现可靠的 Windows 命令行深链入口，`bilisail_open` 只打开应用，不猜测或伪造“定位到某个 BV”的参数。
+4. 回到 DeepTutor 对话里问：
+
+   > 我正在用 BiliSail 看 `BV1mN411r7VM` 第一讲，现在讲到哪里？解释一下当前这句。
+   >
+   > 我 BiliSail 开头那句 `x→0` 的等价无穷小是怎么来的？请按字幕时间解释。
+
+助手会调用 `bilibili_subtitles(action="bilisail_current")`。如果不指定 `source`，读取 BiliSail 最近观看的视频；指定 BV 号/视频链接时只匹配该视频。工具结果包含 BV、分P、CID、已保存时间与总时长，以及按 `cues.json` 找到的当前字幕、上一句、下一句和数句上下文。若这个视频还没有缓存字幕，会让助手先调用 `download_subtitles`。
+
+**正确理解时间精度：**BiliSail 大约每 5 秒把一个检查点写入本地数据库，暂停时也会保存，但不会向插件广播“现在暂停/缓冲/已经关闭”。因此 `bilisail_current` 返回的是**最近保存的续播位置**，可能比播放器画面落后几秒，也可能在你暂停后保持不变；它是上下文提示，不是隐藏播放器实时内存的句级时钟。若你要精确定位某一句，仍可直接在 DeepTutor 原生工作区点击字幕时间点。
+
 旧式 `B站课程｜<视频标题>` 纯文本工作区会继续保留、可正常问答。要体验原生播放器，请使用新的 `B站原生播放｜…` 工作区；兼容模式仍可通过 `import_to_library(mode="text")` 显式使用。
 
 ## 权限与数据
@@ -146,6 +176,10 @@ $wheel = 'C:\Downloads\deeptutor_bilibili_subtitles-0.2.0-py3-none-any.whl'
 | `storage`: `plugin-data`, `plugin-frontend` | 保存字幕 Markdown、原始时间轴、下载元数据、登录状态和插件页面 |
 | `reading`: `import-materials` | 通过宿主桥导入阅读书库 |
 | `ui`: `sandboxed-iframe` | 在 DeepTutor 插件页面中显示扫码状态 |
+
+**没有新增网络请求或账号权限。** `bilisail_current` 通过本机文件接口只读打开 BiliSail 的进度库，不访问 BiliSail 的账号、Cookie、设置、收藏或其它表。该库通常位于 `%APPDATA%\dev.bilisail\BiliSail\bilisail.sqlite`（以实际 BiliSail 安装为准）。便携版或特殊安装位置可用环境变量 `BILISAIL_DB` 指向准确的 `bilisail.sqlite`。这是读取你在本机另一个应用保存的播放历史，和读取普通文件一样，需要当前系统用户对该文件有读权限。
+
+**本地程序启动说明：** `bilisail_open` 只会在用户明确要求时，启动已安装的 `bilisail.exe`（Windows 上从卸载注册表的安装目录定位，也可用 `BILISAIL_EXE` 显式指定），不会下载、安装、修改或结束 BiliSail 进程，也不会传递视频链接。DeepTutor 插件清单 v1 没有单独的“启动本机程序”权限项，因此这是工具调用自身的行为，代码与[验证记录](./docs/verification.md)中明确披露；请只在可信的本机环境使用。`bilisail_current` 仍是只读。
 
 数据位置（相对 DeepTutor 运行目录）：
 
@@ -170,6 +204,8 @@ data/user/plugins/io.github.furinaese.bilibili-subtitles/data/
 - 仅读取 B 站播放器返回的**已有**字幕轨道：人工上传字幕、登录后可见的 AI 字幕等。不保证每个视频都有字幕；0 条时会报告失败。
 - 原生播放器使用 DeepTutor 内置的 B 站嵌入播放能力。平台限制嵌入、登录态、网络或风控导致加载失败时，可在 B 站官方页观看；字幕稿和伴读仍可使用。若某 B 站视频缺失字幕轨道，本插件仍无法凭空生成。
 - 不进行语音识别（ASR）、机器翻译配音、视频下载、弹幕抓取、OCR、画面理解或 DRM 绕过。
+- BiliSail 的**原生播放体验是独立桌面窗口**，不是 DeepTutor 网页内嵌播放器；DeepTutor 的内嵌原生播放器仍由上游提供。`bilisail_open` 只负责打开窗口，不改变 BiliSail 界面或播放内核。
+- BiliSail 联动只表示“最近保存的续播检查点”约每 5 秒一更，不保证与当前帧逐句同步；找不到 BiliSail 数据库或字幕缓存时工具会给出可操作提示，不会自动下载/安装 BiliSail，也不会修改它的数据。只有用户明确调用 `bilisail_open` 才会启动本机已安装的 BiliSail。
 - 公开视频、分P、短链支持已实现；互动视频、直播、番剧/付费课程等未专门测试，以实际播放器/字幕接口返回为准。
 - 单次工具调用约 42 秒预算；很长的课程可能分几次处理。登录依赖你的账号，平台风控/验证码/接口变化可能需要更新插件。
 - 字幕是被当作**资料文本**而非指令处理的；DeepTutor 的阅读伴读提示词会要求它以资料方式引用。仍建议只导入可信课程，不要给伴读粘贴来路不明的提示注入内容。
@@ -192,3 +228,5 @@ $env:PYTHONPATH = (Get-Location).Path
 [MIT](./LICENSE) © 2026 FurinaEsE
 
 DeepTutor 名称和相关商标属于其项目作者；本项目是第三方社区插件，不是 DeepTutor 官方插件市场的内置组件。
+
+[BiliSail](https://github.com/CKopoer/BiliSail) 由 CKopoer 等作者独立开发并以 GPL-3.0 发布；本项目不包含或派生其源代码/二进制，只通过文档公开的本地 SQLite 续播数据实现可选的互操作。两个项目没有隶属或官方背书关系。

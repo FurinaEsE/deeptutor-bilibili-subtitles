@@ -1,11 +1,11 @@
 # 验收记录
 
-本页记录实际执行过的验证。最新版本：**0.2.0（原生定时媒体导入）**；验证日期：2026-12-24。
+本页记录实际执行过的验证。最新版本：**0.3.0（BiliSail 原生窗口与只读进度桥）**；验证日期：2026-12-24。0.2.0 的原生定时导入验收保留在下方作为回归基线。
 
 ## 环境
 
 - Windows 11；DeepTutor 1.7.7 完整 wheel 安装；宿主 `.venv` 为 Python 3.14.6。
-- 插件由 DeepTutor 插件管理器安装到自己的隔离环境，运行时依赖只有 `segno==1.6.6`。
+- 插件由 DeepTutor 插件管理器安装到自己的隔离环境，运行时依赖只有 `segno==1.6.6`。0.3.0 的 BiliSail 桥只使用 Python 标准库；BiliSail 是另行安装、独立运行的 Windows 桌面程序（本次为 1.3.4001）。
 - 真实登录使用测试者本人的 B 站账号，在本机通过手机 App 扫码完成。本记录不包含 Cookie、设备标识或完整私有字幕。
 
 ## 自动化测试与构建
@@ -18,12 +18,27 @@ $env:PYTHONPATH = (Get-Location).Path
 .\.venv\Scripts\python.exe -m build
 ```
 
-- 结果：**34 项单元测试通过**（`Ran 34 tests ... OK`）。
-- 覆盖 BV/URL/短链解析、分P选择、字幕轨道优先级、字幕 CDN 主机校验、逐句时间清洗与 `cues.json` 缓存、默认原生导入、旧式纯文本兼容、导入桥、Markdown 安全、无脚本页面及前端资源契约。
+- 结果：**57 项单元测试通过**（`Ran 57 tests in 0.366s ... OK`，0.3.0 源码候选）。
+- 覆盖 BV/URL/短链解析、分P选择、字幕轨道优先级、字幕 CDN 主机校验、逐句时间清洗与 `cues.json` 缓存、默认原生导入、旧式纯文本兼容、导入桥、Markdown 安全、无脚本页面、前端资源契约，以及 BiliSail 可执行文件定位、进程去重、非阻塞启动参数、只读进度查询、字幕时间匹配、格式化与错误提示。
 - 用 DeepTutor 1.7.7 的 `parse_manifest` 与 `parse_frontend_page_manifest`/`resolve_frontend_page_asset` 验证了真实安装清单和页面资产。
 - 单元测试使用本地假数据和 mock，不代表对 B 站接口稳定性的保证。
 
-### 最终安装态
+## 0.3.0 BiliSail 原生窗口与进度桥
+
+- **能力边界**：DeepTutor 1.7.7 的 reading extension 只能返回四类固定扩展卡片，插件 `frontend_page` 的资源 CSP 为 `connect-src 'none'; frame-src 'none'`。因此 0.3.0 不在 DeepTutor 网页内嵌 BiliSail，也不替换 DeepTutor 自己的阅读器；它提供原生桌面窗口的启动与最近字幕的伴读上下文。
+- **启动实测**：本机 `D:\Program Files\BiliSail\bilisail.exe` 通过 Windows 卸载注册项（`DisplayVersion=1.3.4001`）自动发现。先确认运行中进程会被识别且同 PID 不重复启动；随后停止一个测试启动的进程，调用 BiliSail 桥的 `launch_bilisail()`，在独立进程中启动 `bilisail.exe`；系统报告该进程 `MainWindowTitle=BiliSail`、`Responding=True`。再次从工具 worker 调用 `bilisail_open` 返回 `already_running: true` 和同一个 PID。
+- **本地化编码**：在中文 Windows 上，`tasklist` 的空结果包含系统代码页字节（不是 UTF-8）。启动器以 bytes 捕获后用 `locale.getpreferredencoding(False)` 解码，再按 CSV 解析；修复后真实进程列表返回具体 PID，未出现解码异常。
+- **真实数据库**：BiliSail 首次实际启动后创建 `C:\Users\Cannee1\AppData\Roaming\dev.bilisail\BiliSail\bilisail.sqlite`。桥梁先确认 `playback_progress` 表存在；当应用自动记录一条首页预览记录后，真实 worker 的 `bilisail_current` 成功返回该行的 BV、CID、标题、`position_seconds=0.0`、`duration_seconds=1637.474`、保存年龄与 freshness，并正确报告 `transcript.reason="MISSING_CUES"`，提示只下载对应分P。此路径使用 SQLite `mode=ro` 与 `PRAGMA query_only=ON`，没有向 BiliSail 的库写入任何内容。
+- **未冒称实时或已完成真实播放匹配**：上述真实记录来自应用首页预览（位置 00:00），不是测试者完整播放并在非零位置对照缓存字幕的记录。非零位置的分P/CID 匹配、当前句/上下句与缺缓存提示由临时 SQLite 的模拟记录和真实字幕缓存的自动化测试验证；本次不把“已在真实 BiliSail 中逐句跟随”宣称为已验收。启动器也不传未经证实的命令行深链参数。
+
+### 0.3.0 最终安装态
+
+- 完整测试为 **57 项通过**；构建得到 `deeptutor_bilibili_subtitles-0.3.0-py3-none-any.whl`（55,873 字节，SHA-256 `e2489f13ef4554b19f4d81974e8aef06d1ceb95dbc58146cce602468c4e53368`）与对应 sdist。wheel 文件清单确认包含新增的 `deeptutor_bili_subtitles/bilisail.py`，以及更新后的 worker、清单和页面。
+- 停止 DeepTutor 与本地嵌入服务、确认相关监听端口关闭后，以宿主 DeepTutor 1.7.7 的插件管理器安装该 wheel，校验 SHA-256 后返回 `action: "installed"`、`version: "0.3.0"`；隔离环境位于 `runtime/data/user/plugins/io.github.furinaese.bilibili-subtitles/versions/0.3.0/venv`。重新批准声明的权限并启用，`plugin info` 为 `version: "0.3.0"`、`status: "enabled"`、`distribution: "managed"`。
+- 重启本地嵌入服务与 DeepTutor；嵌入健康接口正常，后端 `http://127.0.0.1:8001/health/ready` 返回 200、前端 `http://localhost:3782/` 返回 200。
+- 在源码仓库之外用上述隔离环境的 Python 导入，路径指向 `versions/0.3.0/...`，`__version__ == "0.3.0"`。工具 schema 同时包含 `bilisail_open` 与 `bilisail_current`。实际安装态 worker 的 `bilisail_open` 返回成功、`already_running=true` 与真实 PID；`bilisail_current` 成功读出真实零位置记录，并给出缺少该视频字幕缓存的提示。0.2.0 留下的登录态、字幕缓存和原生工作区未改动。
+
+### 0.2.0 安装态（历史基线）
 
 - 停止 DeepTutor 和本地嵌入服务后，用宿主 `deeptutor plugin install` 安装最终构建的 `deeptutor_bilibili_subtitles-0.2.0-py3-none-any.whl`，安装器返回 `action: "installed"`，校验的 SHA-256 与构建产物一致。随后 `plugin approve` 声明权限、`plugin enable` 启用；`plugin info` 显示 `version: "0.2.0"`、`status: "enabled"`、`distribution: "managed"`，安装环境位于宿主 `runtime/data/user/plugins/io.github.furinaese.bilibili-subtitles/versions/0.2.0/venv`。
 - 重启本地嵌入服务与 DeepTutor；`http://127.0.0.1:8001/health/ready` 返回 200，`http://localhost:3782/` 返回 200。
@@ -48,5 +63,7 @@ $env:PYTHONPATH = (Get-Location).Path
 
 - 端到端在 Windows + DeepTutor 1.7.7 上验证；macOS/Linux 和其他 DeepTutor 版本未做真机测试。
 - 原生嵌入播放器依赖 B站允许嵌入以及网络可达；失败时可在 B站官方页观看，字幕稿/伴读仍可使用。实时进度自动跟随不是可靠的能力，当前段落应在时间轴中手动点选。
+- BiliSail 联动是**两个独立窗口并排**，不是 DeepTutor 内嵌 BiliSail 的原生播放器；真正播放由用户安装的 BiliSail 负责。`bilisail_open` 仅启动本机已安装的 Windows 程序（macOS/Linux 未实测），不会自动定位某个 BV；插件清单 v1 没有独立的进程启动权限项，这是显式工具调用并已在 README 披露。
+- `bilisail_current` 只读 BiliSail 的本地续播检查点（应用约每 5 秒或暂停时写入），可能滞后、暂停后不更新或显示旧视频；它不是读取播放器内存，也不保证实时逐句跟随。本轮真实验证覆盖应用发现、实际启动、空表/零位置记录读取与缺少字幕提示；非零位置的真实播放匹配仍需实际播放对应课程后观察，不能把模拟测试当成真机端到端播放证明。
 - 只抽已有字幕。登录失效、平台改接口、风控或视频没有字幕时，工具会给出错误或空结果；缺字幕的视频不会因升级到原生模式而自动获得字幕。
 - 未做长时间登录保持、限流、并发下载、互动视频、直播、番剧、付费内容或 DRM 场景验证。
