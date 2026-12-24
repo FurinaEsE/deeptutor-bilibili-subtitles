@@ -316,11 +316,22 @@ class BiliClient:
             raise BiliError("NO_PAGES", "这个视频没有可读取的分P信息，可能已下架或受地区限制。")
         pages.sort(key=lambda item: item["page"])
         owner = data.get("owner") if isinstance(data.get("owner"), Mapping) else {}
+        cover_url = str(data.get("pic") or "").strip()
+        if cover_url.startswith("http://"):
+            cover_url = "https://" + cover_url.removeprefix("http://")
+        elif cover_url.startswith("//"):
+            cover_url = "https:" + cover_url
+        try:
+            duration_seconds = max(0.0, float(data.get("duration") or 0))
+        except (TypeError, ValueError):
+            duration_seconds = 0.0
         return {
             "bvid": str(data.get("bvid") or bvid),
             "title": str(data.get("title") or bvid).strip(),
             "owner": str(owner.get("name") or "").strip(),
             "pages": pages,
+            "cover_url": cover_url,
+            "duration_seconds": duration_seconds,
         }
 
     def tracks(self, bvid: str, cid: int, cookies: Mapping[str, str] | None) -> dict[str, Any]:

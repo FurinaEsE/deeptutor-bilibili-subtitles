@@ -162,6 +162,14 @@ class DownloadTests(TemporaryPlugin):
         self.assertEqual(entry["cue_count"], 2)
         self.assertEqual(entry["track"]["kind"], "ai")
         self.assertTrue(self.client.calls[-1][3])  # cookie was passed to tracks
+        cached = self.plugin.store.load_cues(BV)
+        self.assertEqual(cached["schema_version"], 1)
+        self.assertEqual(cached["bvid"], BV)
+        self.assertEqual(cached["total_pages"], 3)
+        self.assertEqual(cached["pages"][0]["page"], 1)
+        self.assertEqual(cached["pages"][0]["cues"][0]["from"], 61.2)
+        self.assertIn("同学们好", cached["pages"][0]["cues"][0]["content"])
+        self.assertNotIn("private-session", str(cached))
 
         second = self.plugin.execute({"action": "download_subtitles", "source": BV, "pages": "1"})
         self.assertTrue(second["success"])
@@ -172,6 +180,18 @@ class DownloadTests(TemporaryPlugin):
         )
         self.assertEqual(third["metadata"]["newly_downloaded"], [1])
         self.assertEqual(len(self.client.subtitle_calls), 2)
+
+    def test_legacy_markdown_without_raw_cues_is_downloaded_again(self) -> None:
+        first = self.plugin.execute({"action": "download_subtitles", "source": BV, "pages": "1"})
+        self.assertTrue(first["success"])
+        self.plugin.store.cues_path(BV).unlink()
+        self.assertIsNone(self.plugin.store.load_cues(BV))
+
+        repaired = self.plugin.execute({"action": "download_subtitles", "source": BV, "pages": "1"})
+        self.assertTrue(repaired["success"])
+        self.assertEqual(repaired["metadata"]["newly_downloaded"], [1])
+        self.assertEqual(len(self.client.subtitle_calls), 2)
+        self.assertIsNotNone(self.plugin.store.load_cues(BV))
 
     def test_missing_track_explains_login_and_no_subtitles(self) -> None:
         self.client.track_results[102] = {"tracks": [], "need_login_subtitle": True}
@@ -240,9 +260,77 @@ class DownloadTests(TemporaryPlugin):
         self.assertEqual(result["metadata"]["workspace_id"], "rw_test")
         self.assertEqual(result["metadata"]["imported_pages"], [1])
         self.assertEqual(result["metadata"]["material_count"], 3)
+        self.assertEqual(result["metadata"]["mode"], "native")
+        self.assertTrue(result["metadata"]["native_timed"])
         self.assertEqual(captured["bvid"], BV)
-        self.assertEqual(Path(captured["paths"][0]).name, "01_第一讲 极限.md")
+        self.assertEqual(captured["paths"], [])
+        self.assertEqual(captured["mode"], "native")
+        self.assertEqual(captured["pages"], [1])
+        self.assertEqual(Path(captured["cues_path"]), self.plugin.store.cues_path(BV))
         self.assertNotIn("private-session", str(result))
+        self.assertIn("原生定时媒体", result["content"])
+        self.assertIn("不看视频画面", result["content"])
+
+    def test_text_mode_still_imports_markdown(self) -> None:
+        captured: dict = {}
+
+        def importer(paths: list[str], **kwargs) -> dict:
+            captured.update({"paths": paths, **kwargs})
+            return {
+                "ok": True,
+                "workspace": {
+                    "workspace_id": "rw_text",
+                    "title": "B站课程｜高等数学",
+                    "active_material_id": "mat_test",
+                    "material_count": 1,
+                },
+                "materials": [{"material_id": "mat_test", "status": "ready"}],
+            }
+
+        self.plugin.importer = importer
+        self.plugin.execute({"action": "download_subtitles", "source": BV, "pages": "1"})
+        result = self.plugin.execute(
+            {"action": "import_to_library", "source": BV, "pages": "1", "mode": "text"}
+        )
+        self.assertTrue(result["success"])
+        self.assertEqual(result["metadata"]["mode"], "text")
+        self.assertFalse(result["metadata"]["native_timed"])
+        self.assertEqual(captured["mode"], "text")
+        self.assertEqual(len(captured["paths"]), 1)
+        self.assertNotIn("cues_path", captured)
+        self.assertIn("纯文本稿", result["content"])
+
+    def test_native_import_rejects_missing_cues_and_invalid_mode(self) -> None:
+        captured: dict = {}
+
+        def importer(paths: list[str], **kwargs) -> dict:
+            captured.update(kwargs)
+            return {
+                "ok": True,
+                "workspace": {
+                    "workspace_id": "rw_test",
+                    "title": "B站课程｜高等数学",
+                    "active_material_id": "mat_test",
+                    "material_count": 1,
+                },
+                "materials": [{"material_id": "mat_test", "status": "ready"}],
+            }
+
+        self.plugin.importer = importer
+        self.plugin.execute({"action": "download_subtitles", "source": BV, "pages": "1"})
+        partial = self.plugin.execute(
+            {"action": "import_to_library", "source": BV, "pages": "1-2"}
+        )
+        self.assertTrue(partial["success"])
+        self.assertEqual(captured["pages"], [1])
+        self.assertEqual(partial["metadata"]["imported_pages"], [1])
+        self.assertEqual(partial["metadata"]["not_downloaded"], [2])
+        self.assertIn("尚未取得原生时间轴", partial["content"])
+        invalid = self.plugin.execute(
+            {"action": "import_to_library", "source": BV, "pages": "1", "mode": "video"}
+        )
+        self.assertFalse(invalid["success"])
+        self.assertEqual(invalid["metadata"]["error_code"], "INVALID_INPUT")
 
     def test_validation_and_dispatch(self) -> None:
         self.assertFalse(self.plugin.execute({"action": "list_pages"})["success"])
@@ -250,7 +338,7 @@ class DownloadTests(TemporaryPlugin):
         self.assertEqual(dispatch({"operation": "describe_tool"})["definition"]["name"], "bilibili_subtitles")
         self.assertEqual(dispatch({"operation": "nope"})["error"].split(":")[0], "Unsupported plugin operation")
         http = dispatch({"operation": "handle_http", "http": {"method": "GET"}})["http"]
-        self.assertEqual((http["status"], http["body"]["version"]), (200, "0.1.2"))
+        self.assertEqual((http["status"], http["body"]["version"]), (200, "0.2.0"))
         self.assertIsInstance(http["body"]["logged_in"], bool)
 
     def test_import_failure_is_a_tool_error_not_a_crash(self) -> None:

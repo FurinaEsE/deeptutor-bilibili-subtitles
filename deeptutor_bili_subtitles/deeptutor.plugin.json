@@ -2,10 +2,10 @@
   "schema_version": "deeptutor.plugin/v1",
   "id": "io.github.furinaese.bilibili-subtitles",
   "name": "Bilibili Subtitles · 哔哩哔哩字幕助手",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "description_i18n": {
-    "en": "Sign in to Bilibili by QR, fetch existing timestamped subtitles for every part of a video, and import them as DeepTutor immersive-reading materials.",
-    "zh": "扫码登录哔哩哔哩，把视频全部分P已有的时间轴字幕保存为 Markdown，并导入 DeepTutor 沉浸式阅读当作可追问的伴读材料。"
+    "en": "Sign in to Bilibili by QR, fetch existing timed subtitles for every part of a video, and import them into DeepTutor's native timed immersive-reading player with timestamp-linked transcript and companion.",
+    "zh": "扫码登录哔哩哔哩，读取视频全部分P已有的时间轴字幕，并导入 DeepTutor 沉浸式阅读的原生定时媒体：内嵌播放器、可跳转时间轴和伴读可一起使用。"
   },
   "author": "FurinaEsE",
   "license": "MIT",

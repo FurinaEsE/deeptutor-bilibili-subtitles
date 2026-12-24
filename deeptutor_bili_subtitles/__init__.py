@@ -7,7 +7,7 @@ library-import bridge talks to DeepTutor's own Python environment.
 
 from __future__ import annotations
 
-__version__ = "0.1.2"
+__version__ = "0.2.0"
 
 PLUGIN_ID = "io.github.furinaese.bilibili-subtitles"
 TOOL_ID = "bilibili_subtitles"

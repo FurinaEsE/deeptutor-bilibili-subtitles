@@ -29,8 +29,8 @@ TOOL_DEFINITION: dict[str, Any] = {
     "description": (
         "哔哩哔哩字幕助手。用户提到 B 站/Bilibili 网课、视频字幕、扫码登录或把视频字幕"
         "导入 DeepTutor 伴读时使用。支持：扫码登录（login_start 然后 login_status）、"
-        "检查登录状态、退出登录、列出视频分P、下载平台已有的时间轴字幕为 Markdown、"
-        "将已下载字幕导入 DeepTutor 沉浸式阅读。只读取已有字幕轨道，不下载视频/音频，"
+        "检查登录状态、退出登录、列出视频分P、下载平台已有的时间轴字幕、把字幕导入 "
+        "DeepTutor 沉浸式阅读的原生定时媒体（B站内嵌播放器+可跳转时间轴）。只读取已有字幕，不下载视频/音频，"
         "不做语音识别/OCR，不能凭空生成视频没有的字幕。工具只返回状态，绝不返回 Cookie。"
         "典型流程：login_start → 请用户在插件页面扫码 → 用户确认后 login_status → "
         "download_subtitles → import_to_library。"
@@ -42,8 +42,8 @@ TOOL_DEFINITION: dict[str, Any] = {
             "description": (
                 "要执行的操作：login_start 生成扫码登录二维码；login_status 检查登录/扫码结果；"
                 "logout 退出并清除插件保存的登录会话；list_pages 列出视频分P；"
-                "download_subtitles 下载已有字幕到插件目录；import_to_library 导入已下载字幕后"
-                "在 DeepTutor 沉浸式阅读创建/更新课程工作区。"
+                "download_subtitles 下载已有字幕并保存逐句时间轴到插件目录；import_to_library "
+                "把已下载字幕导入 DeepTutor 沉浸式阅读，默认创建/更新原生定时媒体工作区。"
             ),
             "required": True,
             "enum": [
@@ -81,6 +81,17 @@ TOOL_DEFINITION: dict[str, Any] = {
             "description": "仅 download_subtitles 使用：true 时重新下载已保存的分P，默认 false 跳过已有文件。",
             "required": False,
             "default": False,
+        },
+        {
+            "name": "mode",
+            "type": "string",
+            "description": (
+                "仅 import_to_library 使用：native（默认）导入原生定时媒体，有 B 站内嵌播放器和时间轴跳转；"
+                "text 只导入 Markdown 纯文本稿，不提供内嵌播放器，适合兼容旧缓存。"
+            ),
+            "required": False,
+            "default": "native",
+            "enum": ["native", "text"],
         },
     ],
 }
@@ -275,6 +286,17 @@ class SubtitlesPlugin:
         aggregate = self.store.load_download(bvid) or {}
         saved_pages = aggregate.get("pages") if isinstance(aggregate.get("pages"), dict) else {}
         saved_pages = dict(saved_pages)
+        raw_cache = self.store.load_cues(bvid) or {}
+        cached_cue_pages: dict[int, dict[str, Any]] = {}
+        for item in raw_cache.get("pages") or []:
+            if not isinstance(item, dict):
+                continue
+            try:
+                cached_number = int(item.get("page") or 0)
+            except (TypeError, ValueError):
+                continue
+            if cached_number > 0 and isinstance(item.get("cues"), list) and item["cues"]:
+                cached_cue_pages[cached_number] = item
         directory = self.store.download_dir(bvid)
         directory.mkdir(parents=True, exist_ok=True)
         cookies = self.store.load_cookies()
@@ -287,7 +309,13 @@ class SubtitlesPlugin:
         for position, page_number in enumerate(selected):
             existing = saved_pages.get(str(page_number))
             existing_path = directory / str(existing.get("markdown_name", "")) if isinstance(existing, dict) else None
-            if not force and existing_path is not None and existing_path.is_file() and existing_path.stat().st_size > 0:
+            if (
+                not force
+                and page_number in cached_cue_pages
+                and existing_path is not None
+                and existing_path.is_file()
+                and existing_path.stat().st_size > 0
+            ):
                 skipped.append(page_number)
                 continue
             if position > 0 and self.monotonic() >= deadline:
@@ -323,18 +351,19 @@ class SubtitlesPlugin:
                 temporary = target.with_name(target.name + ".writing")
                 temporary.write_text(markdown, encoding="utf-8", newline="\n")
                 temporary.replace(target)
+                saved_track = {
+                    "id": str(track.get("id") or ""),
+                    "lan": str(track.get("lan") or ""),
+                    "lan_doc": str(track.get("lan_doc") or ""),
+                    "kind": str(track.get("kind") or "unknown"),
+                }
                 saved_pages[str(page_number)] = {
                     "page": page_number,
                     "title": str(page.get("part") or ""),
                     "cid": int(page["cid"]),
                     "markdown_name": filename,
                     "cue_count": len(cues),
-                    "track": {
-                        "id": str(track.get("id") or ""),
-                        "lan": str(track.get("lan") or ""),
-                        "lan_doc": str(track.get("lan_doc") or ""),
-                        "kind": str(track.get("kind") or "unknown"),
-                    },
+                    "track": saved_track,
                     "source_url": f"https://www.bilibili.com/video/{bvid}/?p={page_number}",
                     "downloaded_at": float(self.now()),
                 }
@@ -349,6 +378,39 @@ class SubtitlesPlugin:
                     }
                 )
                 self.store.save_download(bvid, aggregate)
+                cached_cue_pages[page_number] = {
+                    "page": page_number,
+                    "cid": int(page["cid"]),
+                    "title": str(page.get("part") or ""),
+                    "duration_seconds": float(page.get("duration") or 0),
+                    "track": saved_track,
+                    "cues": cues,
+                }
+                raw_duration = float(video.get("duration_seconds") or 0)
+                if raw_duration <= 0:
+                    raw_duration = sum(
+                        float(item.get("duration") or 0)
+                        for item in video["pages"]
+                        if isinstance(item, dict)
+                    )
+                raw_cache.update(
+                    {
+                        "schema_version": 1,
+                        "bvid": bvid,
+                        "title": video["title"],
+                        "owner": str(video.get("owner") or ""),
+                        "cover_url": str(video.get("cover_url") or raw_cache.get("cover_url") or ""),
+                        "duration_seconds": raw_duration,
+                        "source_url": f"https://www.bilibili.com/video/{bvid}/",
+                        "fetched_at": float(self.now()),
+                        "total_pages": len(video["pages"]),
+                        "pages": [
+                            cached_cue_pages[number]
+                            for number in sorted(cached_cue_pages)
+                        ],
+                    }
+                )
+                self.store.save_cues(bvid, raw_cache)
                 newly.append(page_number)
             except BiliError as exc:
                 if exc.code == "AUTH_REQUIRED":
@@ -376,7 +438,10 @@ class SubtitlesPlugin:
                 + "。请再次调用 download_subtitles 继续这些分P。"
             )
         if newly or skipped:
-            summary += "\n字幕 Markdown 已保存在插件数据目录。下一步可以执行 import_to_library 导入 DeepTutor 沉浸式阅读。"
+            summary += (
+                "\n字幕 Markdown 和逐句原生时间轴已保存在插件数据目录。"
+                "下一步可以执行 import_to_library 导入 DeepTutor 沉浸式阅读（默认原生定时媒体）。"
+            )
         elif failed and not pending:
             summary += (
                 "\n提示：本插件只读取B站视频已有的时间轴字幕；不会下载视频/音频，也不做语音识别。"
@@ -394,7 +459,10 @@ class SubtitlesPlugin:
             },
         )
 
-    def import_to_library(self, source: str, pages: str = "") -> dict[str, Any]:
+    def import_to_library(self, source: str, pages: str = "", mode: str = "native") -> dict[str, Any]:
+        mode = str(mode or "native").strip().lower()
+        if mode not in {"native", "text"}:
+            return _result(False, "mode 只能是 native（原生定时媒体）或 text（纯文本稿）。", {"error_code": "INVALID_INPUT"})
         try:
             resolved = self._source(source)
             video = self.client.video(resolved["bvid"])
@@ -410,44 +478,93 @@ class SubtitlesPlugin:
         paths: list[str] = []
         imported_pages: list[int] = []
         not_downloaded: list[int] = []
-        for page_number in selected:
-            entry = saved_pages.get(str(page_number))
-            markdown_name = entry.get("markdown_name") if isinstance(entry, dict) else None
-            path = directory / str(markdown_name) if markdown_name else None
-            if path is not None and path.is_file():
-                paths.append(str(path))
-                imported_pages.append(page_number)
-            else:
-                not_downloaded.append(page_number)
-        if not paths:
-            return _result(
-                False,
-                "还没有可导入的字幕。请先执行 download_subtitles 下载这个视频的字幕，再导入沉浸式阅读。",
-                {"bvid": bvid},
-            )
+        cues_path = self.store.cues_path(bvid)
+        if mode == "native":
+            raw_cache = self.store.load_cues(bvid) or {}
+            raw_by_page: dict[int, dict[str, Any]] = {}
+            for item in raw_cache.get("pages") or []:
+                if not isinstance(item, dict):
+                    continue
+                try:
+                    number = int(item.get("page") or 0)
+                except (TypeError, ValueError):
+                    continue
+                if number > 0 and isinstance(item.get("cues"), list) and item["cues"]:
+                    raw_by_page[number] = item
+            for page_number in selected:
+                if page_number in raw_by_page:
+                    imported_pages.append(page_number)
+                else:
+                    not_downloaded.append(page_number)
+            if not imported_pages:
+                return _result(
+                    False,
+                    "还没有可导入的原生时间轴。请先执行 download_subtitles 下载这个视频的字幕"
+                    "（v0.1.x 的旧缓存需要带 force=true 重新下载一次）；"
+                    "如果只要兼容旧版的纯文本稿，可以用 mode=\"text\" 导入。",
+                    {"bvid": bvid, "mode": mode, "missing_native_pages": not_downloaded},
+                )
+        else:
+            for page_number in selected:
+                entry = saved_pages.get(str(page_number))
+                markdown_name = entry.get("markdown_name") if isinstance(entry, dict) else None
+                path = directory / str(markdown_name) if markdown_name else None
+                if path is not None and path.is_file():
+                    paths.append(str(path))
+                    imported_pages.append(page_number)
+                else:
+                    not_downloaded.append(page_number)
+            if not paths:
+                return _result(
+                    False,
+                    "还没有可导入的字幕。请先执行 download_subtitles 下载这个视频的字幕，再导入沉浸式阅读。",
+                    {"bvid": bvid, "mode": mode},
+                )
         try:
-            response = self.importer(paths, bvid=bvid, title=video["title"])
+            if mode == "native":
+                response = self.importer(
+                    [],
+                    bvid=bvid,
+                    title=video["title"],
+                    mode="native",
+                    cues_path=str(cues_path),
+                    pages=imported_pages,
+                )
+            else:
+                response = self.importer(paths, bvid=bvid, title=video["title"], mode="text")
         except (HostImportError, OSError, RuntimeError) as exc:
-            return _result(False, f"导入 DeepTutor 沉浸式阅读失败：{exc}", {"bvid": bvid})
+            return _result(False, f"导入 DeepTutor 沉浸式阅读失败：{exc}", {"bvid": bvid, "mode": mode})
         workspace = response.get("workspace") or {}
         materials = response.get("materials") or []
-        content = (
-            f"已将《{video['title']}》的 {len(imported_pages)} 个字幕分P导入 DeepTutor 的「沉浸式阅读」。"
-            f"\n工作区：《{workspace.get('title', '')}》（{workspace.get('workspace_id', '')}），"
-            f"目前工作区共有 {workspace.get('material_count', len(materials))} 份材料。"
-            "\n请打开 DeepTutor 的「沉浸式阅读」，进入这个课程工作区，"
-            "把字幕当课文向阅读伙伴提问（可以带上字幕里的时间点，例如“12:30 这里为什么成立？”），"
-            "也可以让它解释一段内容、整理时间轴笔记或出题复习。"
-            "\n如需看视频，请在 B 站打开原视频，按字幕里的时间点自行对照播放。"
-            "\n插件导入的是字幕文本；视频画面、幻灯片和烧录在画面里的硬字幕不会被识别。"
-        )
+        if mode == "native":
+            content = (
+                f"已将《{video['title']}》的 {len(imported_pages)} 个字幕分P导入 DeepTutor 的"
+                "「沉浸式阅读」原生定时媒体模式。"
+                f"\n工作区：《{workspace.get('title', '')}》（{workspace.get('workspace_id', '')}），"
+                f"目前工作区共有 {workspace.get('material_count', len(materials))} 份材料。"
+                "\n请打开「沉浸式阅读」进入这个课程工作区：材料使用 B 站内嵌播放器和原生时间轴，"
+                "点击带时间的字幕或大纲可定位到对应播放进度，也可以边播放边记带时间戳的笔记、"
+                "向伴读追问当前片段。"
+                "\n伴读读取的是字幕和当前播放时间，不看视频画面；幻灯片、板书和烧在画面里的硬字幕不会被识别。"
+            )
+        else:
+            content = (
+                f"已将《{video['title']}》的 {len(imported_pages)} 个字幕分P以纯文本稿导入 DeepTutor 的「沉浸式阅读」。"
+                f"\n工作区：《{workspace.get('title', '')}》（{workspace.get('workspace_id', '')}），"
+                f"目前工作区共有 {workspace.get('material_count', len(materials))} 份材料。"
+                "\n这是兼容旧版的 Markdown 纯文本模式，不提供内嵌播放器或播放时间联动。"
+                "如需原生定时媒体，请使用默认 mode=\"native\" 导入已下载的原生时间轴。"
+            )
         if not_downloaded:
-            content += "\n本次未导入（尚未下载）：" + "、".join(f"第 {n} P" for n in not_downloaded)
+            label = "尚未取得原生时间轴" if mode == "native" else "尚未下载"
+            content += f"\n本次未导入（{label}）：" + "、".join(f"第 {n} P" for n in not_downloaded)
         return _result(
             True,
             content,
             {
                 "bvid": bvid,
+                "mode": mode,
+                "native_timed": mode == "native",
                 "workspace_id": workspace.get("workspace_id", ""),
                 "workspace_title": workspace.get("title", ""),
                 "imported_pages": imported_pages,
@@ -478,7 +595,11 @@ class SubtitlesPlugin:
                         pages=str(arguments.get("pages") or ""),
                         force=bool(arguments.get("force", False)),
                     )
-                return self.import_to_library(source, pages=str(arguments.get("pages") or ""))
+                return self.import_to_library(
+                    source,
+                    pages=str(arguments.get("pages") or ""),
+                    mode=str(arguments.get("mode") or "native"),
+                )
             return _result(False, f"不支持的 action：{action or '（空）'}", {"error_code": "INVALID_ACTION"})
         except BiliError as exc:
             return _result(False, exc.message, {"error_code": exc.code})

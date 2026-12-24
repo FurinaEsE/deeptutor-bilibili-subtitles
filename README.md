@@ -1,10 +1,10 @@
 # DeepTutor · 哔哩哔哩字幕助手
 
-[![Status: v0.1.2](https://img.shields.io/badge/status-v0.1.2-fb7299)](#)
+[![Status: v0.2.0](https://img.shields.io/badge/status-v0.2.0-fb7299)](#)
 [![License: MIT](https://img.shields.io/badge/license-MIT-2f81f7)](./LICENSE)
 [![Python: 3.11+](https://img.shields.io/badge/python-3.11%2B-3776ab)](./pyproject.toml)
 
-一个本地优先的 [DeepTutor](https://github.com/HKUDS/DeepTutor) 第三方插件：在 DeepTutor 里扫一次哔哩哔哩二维码，把 B 站视频已有的时间轴字幕保存成 Markdown，再自动导入「沉浸式阅读」，变成一个可以按时间点向 AI 伴读追问的课程工作区。
+一个本地优先的 [DeepTutor](https://github.com/HKUDS/DeepTutor) 第三方插件：在 DeepTutor 里扫一次哔哩哔哩二维码，把 B 站视频已有的时间轴字幕保存成 Markdown 和原始逐句时间轴，再默认导入「沉浸式阅读」的**原生定时媒体**工作区——内嵌 B 站播放器、可点击定位的时间轴和 AI 伴读放在同一个页面里。
 
 > 只读取平台已经提供的字幕轨道。**不下载音视频、不做语音识别、不读取画面/幻灯片/烧录硬字幕、不绕过会员或 DRM。** 如果某个视频没有任何可见的字幕轨道，插件会明确告诉你，而不是伪造字幕。
 
@@ -12,9 +12,10 @@
 
 - **在 DeepTutor 内扫码登录**：使用 B 站官方网页扫码流程，不索取密码，不导出/读取你浏览器里的 Cookie。
 - **解析课程和分P**：支持 `BV…` 号、`bilibili.com/video/…` 链接、`b23.tv` / `bili2233.cn` 短链和链接中的 `?p=`。
-- **保存已有字幕**：按中文人工 / 中文 AI / 英文 / 其他语言的顺序选择轨道，保留每条的 `MM:SS` 或 `HH:MM:SS` 时间戳。
+- **保存已有字幕与原始时间轴**：按中文人工 / 中文 AI / 英文 / 其他语言的顺序选择轨道；同时保存便于阅读和全文检索的 Markdown，以及带秒级起止时间的 `cues.json`。
 - **批量处理、可续跑**：默认处理全部分P；每次最多工作约 42 秒，剩余分P会列在结果里，再让助手继续即可。重复处理会跳过已保存的字幕，`force=true` 可重新拉取。
-- **导入沉浸式阅读**：调用 DeepTutor 自己的 `ReadingStore`，按视频建立/复用一个课程工作区。之后可在阅读伴读里按时间点追问、让它解释片段、整理时间轴笔记、出题复习。
+- **导入原生定时媒体（默认）**：调用 DeepTutor 自己的 `ReadingStore.ingest_units(render_mode="video", unit="segment")` 和 `ReadingCatalogStore.upsert_material(source_kind="bilibili")`，按视频建立/复用 `B站原生播放｜<视频标题>` 工作区。每个分P是一个原生视频资料，带逐句时间引用，可使用内嵌播放器、资源目录、字幕搜索和阅读伴读。
+- **兼容纯文本模式**：`import_to_library(mode="text")` 仍可把 Markdown 课文导入旧式 `B站课程｜…` 工作区，适合旧缓存或不需要播放器的场景；默认不创建这种重复的纯文本副本。
 - **无额外服务或模型 API Key**：只需要 DeepTutor 1.7.7+ 和网络访问 B 站；二维码在本机生成，没有遥测、广告或付费模型调用。
 
 ## 工作原理
@@ -25,19 +26,21 @@
         ▼
 managed plugin worker（独立 venv，只有 segno）
   ├─ 官方 B 站扫码 / 播放器字幕接口
-  ├─ 保存带时间戳的 Markdown 到插件数据目录
+  ├─ 保存带时间戳的 Markdown 和原始 cues.json 到插件数据目录
   └─ 调用 DeepTutor 自带的 .venv Python 运行 host_import.py
              │
              ▼
-ReadingStore.ingest → ReadingCatalogStore.register_manifest/add_material
+ReadingStore.ingest_units(render_mode="video", unit="segment")
+→ ReadingCatalogStore.upsert_material(source_kind="bilibili")
              │
              ▼
-「沉浸式阅读」里的 B站课程工作区 → 现有阅读伴读
+「沉浸式阅读」里的 B站原生播放工作区 → 内嵌播放器 + 时间轴 + 阅读伴读
 ```
 
 - 插件由 DeepTutor 插件管理器以独立虚拟环境运行，不把第三方依赖装入宿主 Python。
 - 登录 Cookie 只保存在 DeepTutor 运行目录的插件私有数据目录；不写仓库、不写日志、不返回给模型。状态接口只返回是否登录、昵称等非敏感信息。
 - 导入程序在宿主环境执行，复用 DeepTutor 的阅读书库存储逻辑，所以刷新后课程工作区仍在。
+- 自动迁移只涉及导入方式：**不会修改 DeepTutor 本身，也不会自动改写旧的纯文本工作区**。升级后可按[使用](#3-开始伴读)里的方法把已下载课程再次用默认原生模式导入。
 
 ## 环境要求
 
@@ -56,7 +59,7 @@ ReadingStore.ingest → ReadingCatalogStore.register_manifest/add_material
 
 ```powershell
 $dt = 'D:\Program Files\DeepTutor'
-$wheel = 'C:\Downloads\deeptutor_bilibili_subtitles-0.1.2-py3-none-any.whl'
+$wheel = 'C:\Downloads\deeptutor_bilibili_subtitles-0.2.0-py3-none-any.whl'
 
 # 1) 安装到 DeepTutor 的隔离插件环境（建议先关闭正在运行的 DeepTutor Web）
 & "$dt\.venv\Scripts\deeptutor.exe" plugin install $wheel
@@ -110,20 +113,28 @@ $wheel = 'C:\Downloads\deeptutor_bilibili_subtitles-0.1.2-py3-none-any.whl'
 | 工具 action | 作用 |
 | --- | --- |
 | `list_pages` | 读视频标题、UP 主、所有分P的时长 |
-| `download_subtitles` | 读取已有字幕轨道并保存 Markdown；支持 `pages="1,3-5"`、`force=true` |
-| `import_to_library` | 把已下载的 Markdown 导入/追加到以 BV 号识别的「沉浸式阅读」工作区 |
+| `download_subtitles` | 读取已有字幕轨道并保存 Markdown 和原始 `cues.json`；支持 `pages="1,3-5"`、`force=true` |
+| `import_to_library` | 默认把已下载的逐句时间轴导入/更新为以 BV 号识别的「B站原生播放｜…」工作区；`mode="text"` 兼容旧式纯文本导入 |
 
 如果一次只处理了一部分分P，结果会列出 `pending_pages`。对助手说「继续处理剩余分P」即可再次调用。
 
 ### 3. 开始伴读
 
-在 DeepTutor 打开「沉浸式阅读」，进入 **`B站课程｜<视频标题>`** 工作区，点开一个分P。同时可以在 B 站网页或客户端打开原视频作为播放器：
+升级到 0.2.0 后，在 DeepTutor 对话里说：
 
-- 每一行字幕都保留了 `MM:SS` / `HH:MM:SS` 时间戳，方便你定位原文，也方便在提问时描述自己看到哪里；
-- 可以问伴读「我看到 12:30，这里为什么成立？」「用中文解释这一页在讲什么」「给我出三道自测题」「把这一段整理成复习笔记」；
-- 可以让伴读把字幕加入课程知识库，再用知识库问答复习。
+> 用 Bilibili 字幕插件把 `BV1mN411r7VM` 全部分P按原生定时媒体导入沉浸式阅读。
 
-导入的是**纯文本 Markdown 课文**，不是内嵌播放器：插件不会把 B 站播放进度同步给伴读，也不能在阅读界面点某行字幕就直接跳转 B 站播放。请在 B 站自行对照时间播放，并在提问里带上时间点或字幕原文。伴读只能看到字幕文本，看不到视频画面、幻灯片、板书、动画或烧录硬字幕，也不会自动听到视频声音；需要时可以把关键截图或讲义补充给它。导入成功只表示 DeepTutor 阅读材料入库成功，不代表 B 站公开了不存在的字幕。
+插件会下载缺少的字幕/时间轴（旧版只保存了 Markdown 时会自动补齐 `cues.json`），然后在「沉浸式阅读」创建或更新 **`B站原生播放｜<视频标题>`** 工作区。打开它并点开一个分P：
+
+- 左侧是 DeepTutor 原生嵌入的 B 站播放器，可在框内播放、暂停、拖进度、音量或全屏；也可通过右上角在 B 站官方页打开。需要网络能访问 B 站播放器域名。
+- 点击时间轴里的某句字幕（或上一段/下一段），当前段落会切到该句，播放器重新加载到对应时刻附近；加载后按播放器自己的播放键开始看。
+- B 站嵌入播放器当前不向上游稳定回报实时播放进度，界面会提示当前段落跟随下方控件而不是视频本身；因此不要依赖字幕自动随视频逐句滚动，需要定位时请直接点时间轴。
+- 在右侧「伴读」里可以直接问当前片段，例如「这一段的七种未定式分别是什么？请标注字幕时间」「我在 12:30，这里为什么成立？」「给我出三道自测题」「把这一段整理成时间轴复习笔记」。伴读可读取已打开分P的完整字幕，以及当前选中的段落/时间点。
+- 可以把字幕加入 DeepTutor 课程知识库，再用知识库问答跨分P复习。原生资料本身也与阅读书库、搜索和进度记录一起工作。
+
+**能力边界仍然不变：**伴读看到的是字幕文本，不是视频帧；它看不到幻灯片、板书、动画或烧录硬字幕，也听不到没有进入字幕轨的声音。需要时请把关键截图、讲义或自己的描述补充给它。插件只使用 B 站已经提供的字幕，不下载媒体、不做 ASR/OCR、不绕过登录、付费或 DRM 限制。
+
+旧式 `B站课程｜<视频标题>` 纯文本工作区会继续保留、可正常问答。要体验原生播放器，请使用新的 `B站原生播放｜…` 工作区；兼容模式仍可通过 `import_to_library(mode="text")` 显式使用。
 
 ## 权限与数据
 
@@ -132,7 +143,7 @@ $wheel = 'C:\Downloads\deeptutor_bilibili_subtitles-0.1.2-py3-none-any.whl'
 | 权限 | 用途 |
 | --- | --- |
 | `network`: `passport.bilibili.com`, `api.bilibili.com`, `*.bilibili.com`, `*.hdslb.com` | 扫码登录、读视频信息和已有字幕、读用户昵称 |
-| `storage`: `plugin-data`, `plugin-frontend` | 保存字幕 Markdown、下载元数据、登录状态和插件页面 |
+| `storage`: `plugin-data`, `plugin-frontend` | 保存字幕 Markdown、原始时间轴、下载元数据、登录状态和插件页面 |
 | `reading`: `import-materials` | 通过宿主桥导入阅读书库 |
 | `ui`: `sandboxed-iframe` | 在 DeepTutor 插件页面中显示扫码状态 |
 
@@ -146,16 +157,18 @@ data/user/plugins/io.github.furinaese.bilibili-subtitles/data/
 ├── login_qr.svg          # 当前扫码页面图像（临时）
 └── subtitles/<BV>/
     ├── metadata.json     # 已下载分P、所选字幕轨道、条数等
-    └── 01_<分P标题>.md   # 含来源、UP 主、分P信息和时间轴字幕
+    ├── cues.json         # 完整原始时间轴（页、BVID、逐句起止秒和文本），供原生导入
+    └── 01_<分P标题>.md   # 含来源、UP 主、分P信息和时间轴字幕的纯文本稿
 ```
 
-阅读工作区本身保存在 DeepTutor 的 `data/user/workspace/reading`。重复导入同一分P会再新增一份同内容阅读材料；不需要的旧材料可在 DeepTutor 里删除。退出登录会对助手说「退出 B 站字幕插件登录」或调用 `bilibili_subtitles(action="logout")`。
+阅读工作区本身保存在 DeepTutor 的 `data/user/workspace/reading`。原生模式按每个分P固定的 URL 标识导入：对同一分P重复导入会更新同一份材料（内部 revision 递增），不会不断新增副本；旧式 `text` 模式沿用追加材料的行为。旧纯文本副本如不需要，可在 DeepTutor 里删除。退出登录会对助手说「退出 B 站字幕插件登录」或调用 `bilibili_subtitles(action="logout")`。
 
 **不要提交** `cookies.json`、`pending.json`、`*.cookie` 或扫码截图。仓库的 `.gitignore` 已排除这些文件及本地下载。会话 Cookie 是 bearer credential，请按密码同等保护；本插件仅在本机保存、仅发往 B 站官方域名。
 
 ## 已知边界
 
 - 仅读取 B 站播放器返回的**已有**字幕轨道：人工上传字幕、登录后可见的 AI 字幕等。不保证每个视频都有字幕；0 条时会报告失败。
+- 原生播放器使用 DeepTutor 内置的 B 站嵌入播放能力。平台限制嵌入、登录态、网络或风控导致加载失败时，可在 B 站官方页观看；字幕稿和伴读仍可使用。若某 B 站视频缺失字幕轨道，本插件仍无法凭空生成。
 - 不进行语音识别（ASR）、机器翻译配音、视频下载、弹幕抓取、OCR、画面理解或 DRM 绕过。
 - 公开视频、分P、短链支持已实现；互动视频、直播、番剧/付费课程等未专门测试，以实际播放器/字幕接口返回为准。
 - 单次工具调用约 42 秒预算；很长的课程可能分几次处理。登录依赖你的账号，平台风控/验证码/接口变化可能需要更新插件。

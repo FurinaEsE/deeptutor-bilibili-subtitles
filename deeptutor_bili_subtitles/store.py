@@ -142,11 +142,22 @@ class PluginStore:
         return dict(raw) if isinstance(raw, dict) else None
 
     def save_download(self, bvid: str, metadata: Mapping[str, Any]) -> Path:
-        directory = self.download_dir(bvid)
-        directory.mkdir(parents=True, exist_ok=True)
-        target = directory / "metadata.json"
+        return self._write_download_json(self.download_dir(bvid) / "metadata.json", metadata)
+
+    def cues_path(self, bvid: str) -> Path:
+        return self.download_dir(bvid) / "cues.json"
+
+    def load_cues(self, bvid: str) -> dict[str, Any] | None:
+        raw = self._read_json(self.cues_path(bvid))
+        return dict(raw) if isinstance(raw, dict) and raw.get("schema_version") == 1 else None
+
+    def save_cues(self, bvid: str, cues: Mapping[str, Any]) -> Path:
+        return self._write_download_json(self.cues_path(bvid), cues)
+
+    def _write_download_json(self, target: Path, value: Mapping[str, Any]) -> Path:
+        target.parent.mkdir(parents=True, exist_ok=True)
         temporary = target.with_name(target.name + f".{os.getpid()}.tmp")
-        temporary.write_text(json.dumps(metadata, ensure_ascii=False, indent=2), encoding="utf-8", newline="\n")
+        temporary.write_text(json.dumps(value, ensure_ascii=False, indent=2), encoding="utf-8", newline="\n")
         os.replace(temporary, target)
         return target
 
@@ -172,4 +183,3 @@ class PluginStore:
 
 def now_epoch() -> float:
     return time.time()
-

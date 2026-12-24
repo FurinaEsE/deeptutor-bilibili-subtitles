@@ -1,6 +1,6 @@
 # 验收记录
 
-本页只记录实际执行过的验证。验证日期：2026-12-24。后续版本应在 GitHub Release notes 中写出差异。
+本页记录实际执行过的验证。最新版本：**0.2.0（原生定时媒体导入）**；验证日期：2026-12-24。
 
 ## 环境
 
@@ -18,25 +18,35 @@ $env:PYTHONPATH = (Get-Location).Path
 .\.venv\Scripts\python.exe -m build
 ```
 
-- 结果：**28 项单元测试通过**（`Ran 28 tests ... OK`）。
-- 覆盖 BV/URL/短链解析、分P选择、轨道优先级、字幕 CDN 主机校验、扫码状态、下载/续跑/失败处理、导入桥、Markdown 安全、无脚本页面及前端资源契约。
-- 另用 DeepTutor 1.7.7 的 `parse_manifest` 与 `parse_frontend_page_manifest`/`resolve_frontend_page_asset` 验证了真实安装清单和页面资产。
+- 结果：**34 项单元测试通过**（`Ran 34 tests ... OK`）。
+- 覆盖 BV/URL/短链解析、分P选择、字幕轨道优先级、字幕 CDN 主机校验、逐句时间清洗与 `cues.json` 缓存、默认原生导入、旧式纯文本兼容、导入桥、Markdown 安全、无脚本页面及前端资源契约。
+- 用 DeepTutor 1.7.7 的 `parse_manifest` 与 `parse_frontend_page_manifest`/`resolve_frontend_page_asset` 验证了真实安装清单和页面资产。
 - 单元测试使用本地假数据和 mock，不代表对 B 站接口稳定性的保证。
+
+### 最终安装态
+
+- 停止 DeepTutor 和本地嵌入服务后，用宿主 `deeptutor plugin install` 安装最终构建的 `deeptutor_bilibili_subtitles-0.2.0-py3-none-any.whl`，安装器返回 `action: "installed"`，校验的 SHA-256 与构建产物一致。随后 `plugin approve` 声明权限、`plugin enable` 启用；`plugin info` 显示 `version: "0.2.0"`、`status: "enabled"`、`distribution: "managed"`，安装环境位于宿主 `runtime/data/user/plugins/io.github.furinaese.bilibili-subtitles/versions/0.2.0/venv`。
+- 重启本地嵌入服务与 DeepTutor；`http://127.0.0.1:8001/health/ready` 返回 200，`http://localhost:3782/` 返回 200。
+- 在不包含源码仓库的工作目录运行该隔离环境的 Python，导入路径确认为安装目录的 `versions/0.2.0/venv/Lib/site-packages/deeptutor_bili_subtitles`，`__version__ == "0.2.0"`；HTTP 状态接口返回的版本也为 0.2.0。此前保存的账号状态仍为 `logged_in: true`。调用已安装的 `import_to_library(source="BV1mN411r7VM", pages="1-12")` 返回 `success: true`、`mode: native`、`native_timed: true`、导入 12 个分P、工作区材料数 12、缺失 0，目标仍是同一个原生工作区；重复导入没有产生副本。
+- 升级并重启后刷新真实 Web 界面，工作区、逐句时间轴及此前真实的伴读回答仍保留。升级前的浏览器验证截图与上述安装态 worker 验证互补：前者证明 Web 界面、B站 iframe 和伴读链路，后者证明交付的 wheel 和重启后的实际安装环境。
 
 ## DeepTutor 1.7.7 真实验收
 
-1. **安装与启用**：安装 `deeptutor_bilibili_subtitles-0.1.2-py3-none-any.whl`；审阅权限后 `plugin approve`、`plugin enable`，`plugin state` 显示版本 `0.1.2`、状态 `enabled`。重启 DeepTutor 后前端 HTTP 200，后端 `/health/ready` HTTP 200。
-2. **真实模型对话调用**：在 DeepTutor 的聊天能力里让模型调用 `bilibili_subtitles(action="login_status")`。0.1.1 安装态实测工具确实被调用，模型根据工具结果回答当前已登录；0.1.2 保留同一工具定义并在真实 DeepTutor 中显示为已启用（单元测试覆盖工具定义）。
-3. **真实扫码与分P**：用插件页面显示的官方二维码由手机扫码确认。随后 `list_pages` 成功返回测试课程 `BV1mN411r7VM` 的 12 个分P。
-4. **真实字幕下载**：`download_subtitles` 成功，12 个分P的新增结果为 `[1..12]`、失败列表为空。写入 12 份带时间戳的 Markdown，本地生成计数共 **12,215 条字幕**（各P 1,305 / 678 / 13 / 1,183 / 740 / 943 / 1,758 / 1,304 / 1,473 / 1,572 / 1,235 / 11）。这些仅来自 B 站播放器返回的字幕轨道，没有下载视频或运行 ASR。
-5. **真实导入**：通过安装版 0.1.1 的 worker 入口调用 `import_to_library` 成功（约 1.8 秒）。DeepTutor `ReadingCatalogStore` 中可见新工作区 `B站课程｜<视频标题>` 及 12 份 `status=ready` 的阅读材料。0.1.0 曾在此步骤暴露宿主 `.venv` 路径查找问题；0.1.1 修复后复测通过，并补了 4 个单元测试。最终发布版 0.1.2 保留该修复；其改动仅为提示文案与元数据计数，安装后复验登录态和插件状态。
-6. **真实阅读伴读问答**：在 0.1.1 安装态，用 DeepTutor SDK 把 `capability="reading"`、`reading_workspace_id`、`reading_material_id` 和 `timed_media_viewport.time_seconds=45` 交给 `DeepTutorApp`。回合状态为 `completed`；模型调用了 `read_material` / `reader_goto`，返回的事件源明确包含刚导入的 `01_第一讲：极限与连续（一）.md` 第 2 页，并用原字幕的 `00:00–00:45`、`02:52–03:51` 等时间点解释内容。它读取的是字幕文本，不是视频帧。
-7. **无脚本状态页与权限边界**：真实 HTTP 路由和前端契约已验证；未登录的公共 HTTP 调用未获授权，插件登录数据只落在私有数据目录。未读取浏览器 Cookie，未把会话或凭证提交到仓库。
-8. **0.1.2 最终复验**：重启后 `plugin state` 为 `0.1.2 / enabled`；安装版 worker 的 `login_status` 返回 `success=True, state=logged_in`，工具名 `bilibili_subtitles`；阅读工作区仍为 12 份、12 份 ready；DeepTutor doctor 必需检查全部通过，后端 `/health/ready` 与前端 `/` 均为 HTTP 200。相比实际完成上述问答的 0.1.1，0.1.2 只改了导入提示文字与 `material_count` 元数据，并有 28 项单元测试覆盖。
+1. **真实登录与字幕读取（0.1.x 起沿用）**：用插件页面的官方二维码由手机扫码确认；`list_pages` 成功返回测试课程 `BV1mN411r7VM` 的 12 个分P。`download_subtitles` 成功读取 12 个分P全部已有轨道，新增结果为 `[1..12]`、失败列表为空，共 **12,215 条字幕**（各P 1,305 / 678 / 13 / 1,183 / 740 / 943 / 1,758 / 1,304 / 1,473 / 1,572 / 1,235 / 11）。这些来自 B 站播放器返回的字幕轨道，没有下载视频或运行 ASR。0.2.0 在已有 Markdown 缓存上自动补齐了原始 `cues.json`，完整时间轴随后用于原生导入。
+2. **原生导入数据结构**：在真实运行目录 `D:\Program Files\DeepTutor\runtime` 上，把备份后的原生时间轴通过 0.2.0 的 `host_import.py` 写入宿主阅读书库。新建 `B站原生播放｜《高等数学(上)》6小时速成课 | 框框老师…` 工作区，12 个分P全部为 `render_mode=video`、`source_kind=bilibili`、`mime=text/vtt`、`status=ready`，带规范分P URL、封面和时长。共 **303 个原生单元（逐句时间轴分段）**；逐页条数为 32 / 16 / 1 / 29 / 20 / 23 / 41 / 31 / 37 / 39 / 33 / 1。导入耗时约 1.66 秒；旧的 2 个纯文本工作区（各 12 份）保留，迁移前 2 个工作区、24 份材料，迁移后 3 个工作区、36 份材料。
+3. **时间轴与伴读上下文**：逐页检查了宿主存储的返回结构。第 1 P 原稿 1,305 句被归并成 32 段，`outline`、`unit_references`、`texts` 均为 32 项；第 1 段定位到 `#t=0`（00:00），后续包括 `#t=90`（01:30），最后一段到 `#t=2750`（45:50），原字幕文字保留。第 12 P 只有 1 段并定位到 `#t=0`。这些引用是 DeepTutor 原生播放器与伴读使用的页面定位。
+4. **真实 Web 界面**：在 Edge 中打开迁移后的 `http://localhost:3782/learning/reading/<原生工作区>?workspace=`。界面显示「B站原生播放｜《高等数学(上)》…」、B站嵌入播放器（标题、总时长 46:01 及播放控件）、12 个分P（从中文原文 “01_第一讲…” 的标题切换为原生 `Bilibili · MM:SS` 头部），右侧为伴读。初次点击 `01:30` 后点播放器播放，画面与计时到 `02:11`；之后点击 `02:59`，资料头和嵌入播放器重新定位为 `02:59`（刷新后仍停在该处）。实测点击时间戳会切换当前段落并让 B站嵌入播放器从所选时刻重新加载，播放仍由 B站自己的 iframe 控制。
+5. **原生界面里的真实伴读**：在右侧输入「这一课里，函数极限的七种未定式分别是什么？请标注字幕时间。」发送后，DeepTutor 返回表格，列出 \(0/0, \infty/\infty, 0\cdot\infty, \infty-\infty, 1^\infty, 0^0, \infty^0\) 七种并附可点击的 `00:00`、`01:30`、`19:14` 等字幕时间；界面用量约 7.3k tokens。伴读回答依据已导入的原生字幕单元，不是靠视频画面识别。
+6. **限制透明**：原生播放器由上游嵌入，B站会按网络/登录态/平台策略决定是否允许播放；页面明确保留「在官方页打开」的退路。核心播放器当前不向页面稳定回报实时播放位置，原生界面也会提示「这个播放器不会回报播放进度，因此当前段落跟随下方的控件，而不是视频本身。」因此本版本把**点击逐句时间轴定位播放器**作为可用交互，不把持续自动跟随播放当作已验证能力；伴读的回答基于字幕文本，不能看到视频帧、幻灯片、动画或烧录硬字幕。
+7. **权限与隐私**：扫码用 B站官方流程，Cookie 只保存在插件私有数据目录，不出现在工具结果、日志、仓库或本文档。未读取浏览器 Cookie，未把会话或凭证提交到仓库；静态状态页无脚本、无遥测。
+
+## 0.1.x 历史基线
+
+0.1.2 完成公开仓库首次发布与 28 项测试；其验收证明登录、12 个分P字幕下载、旧式 Markdown 阅读导入、基于正文的伴读问答与权限边界可用。0.2.0 保留这些功能并用默认原生导入取代纯文本作为新导入路径，仍支持显式 `mode="text"`。旧纯文本工作区不会被自动改写或删除。
 
 ## 明确的限制
 
-- 端到端是在 Windows + DeepTutor 1.7.7 上验证；macOS/Linux 和其他 DeepTutor 版本未做真机测试。
-- 「沉浸式阅读」里导入的是 **Markdown 字幕课文**，不内嵌 B 站播放器、不接收实时播放进度，也没有画面/语音理解。请看 B 站原视频作为播放器，并按字幕时间点向伴读提问。
-- 只抽已有字幕。登录失效、平台改接口、风控或视频没有字幕时，工具会给出错误或空结果。
+- 端到端在 Windows + DeepTutor 1.7.7 上验证；macOS/Linux 和其他 DeepTutor 版本未做真机测试。
+- 原生嵌入播放器依赖 B站允许嵌入以及网络可达；失败时可在 B站官方页观看，字幕稿/伴读仍可使用。实时进度自动跟随不是可靠的能力，当前段落应在时间轴中手动点选。
+- 只抽已有字幕。登录失效、平台改接口、风控或视频没有字幕时，工具会给出错误或空结果；缺字幕的视频不会因升级到原生模式而自动获得字幕。
 - 未做长时间登录保持、限流、并发下载、互动视频、直播、番剧、付费内容或 DRM 场景验证。

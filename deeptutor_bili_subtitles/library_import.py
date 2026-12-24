@@ -41,15 +41,23 @@ def host_python(runtime_root: Path) -> Path:
 
 
 def run_host_import(
-    paths: list[str],
+    paths: list[str] | None = None,
     *,
     bvid: str,
     title: str,
+    mode: str = "text",
+    cues_path: Path | str | None = None,
+    pages: list[int] | None = None,
     runtime_root: Path | None = None,
     python: Path | str | None = None,
     timeout: float = 45.0,
 ) -> dict[str, Any]:
-    """Run the standalone host importer and return its validated JSON result."""
+    """Run the standalone host importer and return its validated JSON result.
+
+    ``mode="native"`` passes the plugin's timed-cue cache to the host importer
+    so it can create native Bilibili reading materials.  The default remains
+    the legacy Markdown-only mode for callers written against v0.1.x.
+    """
 
     root = runtime_root or find_runtime_root()
     if root is None:
@@ -62,7 +70,16 @@ def run_host_import(
             "找不到 DeepTutor 的 Python 环境，无法写入沉浸式阅读书库。"
         )
     script = Path(__file__).with_name("host_import.py")
-    request = {"paths": paths, "bvid": bvid, "title": title}
+    request: dict[str, Any] = {
+        "paths": list(paths or []),
+        "bvid": bvid,
+        "title": title,
+        "mode": mode,
+    }
+    if cues_path is not None:
+        request["cues_path"] = str(cues_path)
+    if pages is not None:
+        request["pages"] = list(pages)
     environment = dict(os.environ)
     environment["DEEPTUTOR_HOME"] = str(root)
     environment["PYTHONUTF8"] = "1"

@@ -44,8 +44,9 @@ def render_page(
             f"<div class='status ok'><strong>{badge}</strong></div>"
             "<p>回到 DeepTutor 的对话窗口，对助手说：</p>"
             "<blockquote>用 Bilibili 字幕插件下载 <code>BV…</code> 的字幕并导入沉浸式阅读。</blockquote>"
-            "<p>字幕会保存在 DeepTutor 的沉浸式阅读书库中。看完可以在对话里随时追问，"
-            "并让助手把字幕加入你的课程知识库。</p>"
+            "<p>默认会导入「沉浸式阅读」的<strong>原生定时媒体</strong>工作区："
+            "内嵌 B 站播放器、可跳转的逐句时间轴，以及能结合字幕和当前位置回答的伴读。</p>"
+            "<p>导入成功后，可在工作区里边看边问，也可以把字幕加入课程知识库。</p>"
         )
     elif state in {"waiting", "scanned"} and qr_svg:
         badge = "请用哔哩哔哩手机 App 扫码" if state == "waiting" else "已扫码，请在手机上确认"
@@ -126,8 +127,8 @@ def render_page(
     {body}
     <div class="steps">
       <div class="step"><div class="num">01 / LOGIN</div><strong>扫码登录</strong><span>使用自己的哔哩哔哩账号，插件不索取密码。</span></div>
-      <div class="step"><div class="num">02 / DOWNLOAD</div><strong>保存字幕</strong><span>读取平台已有的时间轴字幕轨道并转成 Markdown。</span></div>
-      <div class="step"><div class="num">03 / LEARN</div><strong>导入沉浸式阅读</strong><span>让 DeepTutor 结合字幕讲题、答疑和生成笔记。</span></div>
+      <div class="step"><div class="num">02 / KEEP</div><strong>保存完整时间轴</strong><span>读取平台已有的字幕轨道，保留逐句时间和 Markdown 文稿。</span></div>
+      <div class="step"><div class="num">03 / LEARN</div><strong>导入原生定时媒体</strong><span>在沉浸式阅读里打开内嵌播放器或可跳转时间轴，边看边问。</span></div>
     </div>
   </section>
   <footer><span>DeepTutor plugin · v{version}</span><span>只在官方哔哩哔哩域名请求，无遥测、无广告、无付费模型调用。</span></footer>
@@ -158,4 +159,3 @@ def plugin_page_badge() -> str:
     """Small stable identifier used in README/static tests."""
 
     return f"{PLUGIN_ID}:{PAGE_ID}"
-
