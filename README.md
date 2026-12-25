@@ -6,6 +6,10 @@
 
 一个本地优先的 [DeepTutor](https://github.com/HKUDS/DeepTutor) 第三方插件：扫码登录哔哩哔哩，读取视频已有的时间轴字幕和弹幕，导入 DeepTutor 的「沉浸式阅读」，一边看课，一边点击字幕或在右侧向伴读提问。
 
+## DeepTutor 社区投稿
+
+本项目已在 DeepTutor 官方仓库提交社区目录收录申请：[HKUDS/DeepTutor#3972](https://github.com/HKUDS/DeepTutor/pull/3972)，并在官方社区发布了介绍帖：[Show and tell · Bilibili course subtitles + synchronized danmaku](https://github.com/HKUDS/DeepTutor/discussions/3967)。目录 PR 目前是**待维护者审核**状态，不代表已被官方收录或背书；审核与发布信息见 [docs/community-submission.md](docs/community-submission.md)。
+
 ## 主要功能
 
 - **扫码登录**：使用 B站官方二维码流程，不索取密码，不读取浏览器 Cookie；登录凭据保存在本机插件数据目录。
