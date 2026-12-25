@@ -36,6 +36,7 @@ STOCK_END = b"var z=r(70165);"
 BRIDGE_MARKER = b'var CHANNEL="deeptutor-bilibili-embed",ORIGIN="http://127.0.0.1:8768";'
 READING_MARKER = b"window.__dtMaterialTitleFold"
 READING_TOGGLE_MARKER = b"material-title-toggle"
+READING_MODULES_MARKER = b"dt-reader-hidden-modules-v1"
 BILIBILI_WRAPPER_OLD = (
     b'"bilibili"===e.source_kind&&ee?(0,a.jsx)("div",{className:`relative aspect-video w-full overflow-hidden '
     b'bg-black shadow-[0_18px_50px_rgba(0,0,0,.18)] ${eb?"mx-auto max-h-[calc(100vh-136px)] max-w-full rounded-lg":"rounded-2xl"}`,children:(0,a.jsx)($,{source:ee,'
@@ -114,12 +115,25 @@ def find_reading_chunk(web_root: Path) -> Path:
     candidates = [path for path in chunks.glob("7764-*.js") if b"dt-crumb-rows" in path.read_bytes()]
     if not candidates:
         raise SystemExit("找不到 DeepTutor 资料选择器 chunk；这个版本尚未适配。")
-    enhanced = [p for p in candidates if READING_MARKER in p.read_bytes() and READING_TOGGLE_MARKER in p.read_bytes()]
-    if len(enhanced) == 1:
-        return enhanced[0]
+    # An upgrade leaves the untouched stock-named chunk beside the previous
+    # content-addressed enhancement. Always rebuild from that canonical stock
+    # file so a newer reading_ui.js replaces the older injected implementation
+    # instead of patch_reading_bytes() treating it as already up to date.
     stock = [p for p in candidates if READING_MARKER not in p.read_bytes()]
     if len(stock) == 1:
         return stock[0]
+    enhanced = [p for p in candidates if READING_MARKER in p.read_bytes() and READING_TOGGLE_MARKER in p.read_bytes()]
+    if len(enhanced) == 1:
+        return enhanced[0]
+    # A previous upgrade may have written the new implementation back into a
+    # stock-named chunk before another old view still exists. Prefer the file
+    # carrying the latest reader-module marker.
+    latest = [p for p in enhanced if READING_MODULES_MARKER in p.read_bytes()]
+    if latest:
+        # Both the canonical staging name and a content-addressed copy can
+        # contain identical latest bytes after a cache bust. They are
+        # interchangeable; choose deterministically.
+        return sorted(latest, key=lambda path: path.name)[0]
     raise SystemExit("无法唯一确定 DeepTutor 资料选择器 chunk；未修改任何文件。")
 
 
@@ -203,8 +217,7 @@ def cache_bust_reading_bundle(root: Path, chunk: Path) -> None:
     chunks = next_dir / "static" / "chunks"
     if not chunks.is_dir():
         return
-    parts = chunk.name.split(".")
-    if len(parts) != 2 or parts[0] != "7764":
+    if not chunk.name.startswith("7764-") or not chunk.name.endswith(".js"):
         return
     patched = chunk.read_bytes()
     new_hash = hashlib.sha256(patched).hexdigest()
@@ -213,7 +226,16 @@ def cache_bust_reading_bundle(root: Path, chunk: Path) -> None:
     new_chunk = chunk.with_name(f"7764-{new_hash[:16]}.js")
     if new_chunk != chunk:
         new_chunk.write_bytes(patched)
-    replacements: dict[bytes, bytes] = {chunk.name.encode(): new_chunk.name.encode()}
+    # On an upgrade the pre-patch source of truth can be the stock-named chunk
+    # while Next's manifests still reference the previous enhanced name (or
+    # vice versa). Point every existing 7764 bundle name at the new content-
+    # addressed file, otherwise one stale reference keeps loading old bytes.
+    replacements: dict[bytes, bytes] = {
+        old.name.encode(): new_chunk.name.encode()
+        for old in chunks.glob("7764-*.js")
+        if old.is_file() and old.name != new_chunk.name
+    }
+    replacements[chunk.name.encode()] = new_chunk.name.encode()
     if new_chunk != chunk:
         for runtime in chunks.glob("webpack-*.js"):
             data = runtime.read_bytes()

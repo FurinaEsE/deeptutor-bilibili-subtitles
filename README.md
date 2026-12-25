@@ -1,6 +1,6 @@
 # DeepTutor · 哔哩哔哩字幕助手
 
-[![Status: v0.7.7](https://img.shields.io/badge/status-v0.7.7-fb7299)](#)
+[![Status: v0.7.8](https://img.shields.io/badge/status-v0.7.8-fb7299)](#)
 [![License: MIT](https://img.shields.io/badge/license-MIT-2f81f7)](./LICENSE)
 [![Python: 3.11+](https://img.shields.io/badge/python-3.11%2B-3776ab)](./pyproject.toml)
 
@@ -8,27 +8,27 @@
 
 ## 一键部署（交给 Agent）
 
-下面的提示词可以直接交给有终端权限的编码 Agent，在本机部署或升级 **DeepTutor 1.7.7 + Bilibili 字幕助手 0.7.7**。模型密钥与 B站扫码登录由用户本人完成；Agent 不应读取、打印或提交任何凭据。
+下面的提示词可以直接交给有终端权限的编码 Agent，在本机部署或升级 **DeepTutor 1.7.7 + Bilibili 字幕助手 0.7.8**。模型密钥与 B站扫码登录由用户本人完成；Agent 不应读取、打印或提交任何凭据。
 
 ```text
-请先阅读 https://github.com/FurinaEsE/deeptutor-bilibili-subtitles/blob/main/README.md 的「一键部署（交给 Agent）」章节，再在本机按其中的手动步骤部署/升级并验收 DeepTutor 1.7.7 + Bilibili 字幕助手 0.7.7；保留现有配置、登录数据和插件，需要模型密钥或 B站扫码时让我本人完成，不要打印任何凭据，遇到错误先诊断修复，最后以实际检查结果汇报。
+请先阅读 https://github.com/FurinaEsE/deeptutor-bilibili-subtitles/blob/main/README.md 的「一键部署（交给 Agent）」章节，再在本机按其中的手动步骤部署/升级并验收 DeepTutor 1.7.7 + Bilibili 字幕助手 0.7.8；保留现有配置、登录数据和插件，需要模型密钥或 B站扫码时让我本人完成，不要打印任何凭据，遇到错误先诊断修复，最后以实际检查结果汇报。
 ```
 
 ### 手动步骤（Agent 照此执行）
 
 1. **确认环境与安装 DeepTutor。** 需要 Windows、Python 3.11–3.14、Node.js 20.9+ 和 Git。若已有可用的 DeepTutor 1.7.7，复用其虚拟环境和运行数据，不要卸载已有插件。否则新建并激活虚拟环境后执行 `python -m pip install -U "deeptutor[full]==1.7.7"`，再运行 `deeptutor init` 配置模型（让用户本人填写密钥）并记下虚拟环境的 `Lib\site-packages` 路径。
-2. **下载并校验 wheel。** 从 [v0.7.7 Release](https://github.com/FurinaEsE/deeptutor-bilibili-subtitles/releases/tag/v0.7.7) 下载 `deeptutor_bilibili_subtitles-0.7.7-py3-none-any.whl`，确认 SHA-256 为 `06c34f936026cd00522782bca79390b4140c538faac6f9dd7baff2bc9b895067`。
+2. **下载并校验 wheel。** 从 [v0.7.8 Release](https://github.com/FurinaEsE/deeptutor-bilibili-subtitles/releases/tag/v0.7.8) 下载 `deeptutor_bilibili_subtitles-0.7.8-py3-none-any.whl`，确认 SHA-256 为 `ef1ad3e71ec8c5349f845086380f636ff67f0b3c56d03b137c63ac9065cb80b1`。
 3. **安装、批准并启用插件。** 先停止正在运行的 DeepTutor，然后在 DeepTutor 所在虚拟环境中依次执行：
 
    ```powershell
-   $wheel = 'C:\Downloads\deeptutor_bilibili_subtitles-0.7.7-py3-none-any.whl'
-   deeptutor plugin install $wheel --sha256 06c34f936026cd00522782bca79390b4140c538faac6f9dd7baff2bc9b895067
+   $wheel = 'C:\Downloads\deeptutor_bilibili_subtitles-0.7.8-py3-none-any.whl'
+   deeptutor plugin install $wheel --sha256 ef1ad3e71ec8c5349f845086380f636ff67f0b3c56d03b137c63ac9065cb80b1
    deeptutor plugin approve io.github.furinaese.bilibili-subtitles
    deeptutor plugin enable io.github.furinaese.bilibili-subtitles
    deeptutor plugin info io.github.furinaese.bilibili-subtitles
    ```
 
-   最后一条应显示版本 `0.7.7`、状态 `enabled`，并给出该插件的隔离环境路径。
+   最后一条应显示版本 `0.7.8`、状态 `enabled`，并给出该插件的隔离环境路径。
 4. **应用可逆的前端界面增强。** 获取插件仓库源码（`git clone --depth 1 https://github.com/FurinaEsE/deeptutor-bilibili-subtitles.git`，或下载对应源码包），在仓库目录用 DeepTutor 虚拟环境的 Python 执行：
 
    ```powershell
@@ -36,8 +36,8 @@
    ```
 
    将示例路径替换为第 1 步确认的实际路径。该工具针对 DeepTutor 1.7.7 的编译产物，可重复执行，保留备份并支持 `--status` 与 `--restore`。不应用补丁时，DeepTutor 仍使用官方 iframe，但不具备本项目提供的自建播放器、并排伴读、贴底悬浮字幕、段落选择与完整长文等界面能力。
-5. **启动 DeepTutor 与独立字幕操作台。** 正常启动 `deeptutor start`（或你现有的 DeepTutor 启动脚本）。再从 `deeptutor plugin info io.github.furinaese.bilibili-subtitles` 找到 0.7.7 隔离环境，用其中的 `python.exe`/`pythonw.exe` 启动 `-m deeptutor_bili_subtitles.panel --port 8768 --no-browser`；操作台只监听 `127.0.0.1:8768`。
-6. **验收。** 确认 `http://localhost:3782`、`http://127.0.0.1:8001/health`、`http://127.0.0.1:8768/api/state` 正常；`/api/state` 应显示 `version: "0.7.7"`。提示用户本人在操作台扫码登录 B站（页面拿不到 Cookie；不要把凭据写入对话或日志），再实际导入一个含字幕的视频，验证播放、贴底悬浮字幕、下方实时字幕卡、段落选择、长资料名 **▾/▴** 展开以及伴读并排显示；最后汇报实际检查结果与仍需用户完成的步骤。
+5. **启动 DeepTutor 与独立字幕操作台。** 正常启动 `deeptutor start`（或你现有的 DeepTutor 启动脚本）。再从 `deeptutor plugin info io.github.furinaese.bilibili-subtitles` 找到 0.7.8 隔离环境，用其中的 `python.exe`/`pythonw.exe` 启动 `-m deeptutor_bili_subtitles.panel --port 8768 --no-browser`；操作台只监听 `127.0.0.1:8768`。
+6. **验收。** 确认 `http://localhost:3782`、`http://127.0.0.1:8001/health`、`http://127.0.0.1:8768/api/state` 正常；`/api/state` 应显示 `version: "0.7.8"`。提示用户本人在操作台扫码登录 B站（页面拿不到 Cookie；不要把凭据写入对话或日志），再实际导入一个含字幕的视频，验证播放、贴底悬浮字幕、下方实时字幕卡、段落选择、长资料名 **▾/▴** 展开以及伴读并排显示；最后汇报实际检查结果与仍需用户完成的步骤。
 
 ## DeepTutor 社区投稿
 
@@ -45,6 +45,7 @@
 
 ## 主要功能
 
+- **显示模块开关**：阅读器顶部可分别显示/隐藏视频、实时字幕、选择段落、笔记、字幕搜索，默认全开，所有模块按顺序排列并可独立滚动。
 - **扫码登录**：使用 B站官方二维码流程，不索取密码，不读取浏览器 Cookie；登录凭据保存在本机插件数据目录。
 - **链接导入，按需选择范围**：在操作台粘贴 BV 号、视频链接或短链，选择导入**全部P**或链接中的**此P**（没有 `?p=` 时即第1P）；也可以直接对助手说“把这个链接的此P导入 DeepTutor”。通过对话调用新入口 `import_source` 时，如果用户没说明范围，助手应先询问。
 - **自建内嵌播放器**：DeepTutor 的沉浸式阅读工作区中，按播放器实际 `video.currentTime` 播放视频、同步实时字幕和弹幕。播放器支持播放/暂停、拖动、倍速、音量、全屏；不用受官方 iframe 不回报进度、清晰度受限的问题影响。
@@ -87,7 +88,7 @@ DeepTutor 沉浸式阅读 → 自建内嵌播放器（视频 + 弹幕）
 
 ```powershell
 $dt = 'D:\Program Files\DeepTutor'
-$wheel = 'C:\Downloads\deeptutor_bilibili_subtitles-0.7.7-py3-none-any.whl'
+$wheel = 'C:\Downloads\deeptutor_bilibili_subtitles-0.7.8-py3-none-any.whl'
 $env:DEEPTUTOR_HOME = "$dt\runtime"
 
 & "$dt\.venv\Scripts\deeptutor.exe" plugin install $wheel

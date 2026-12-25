@@ -15,6 +15,42 @@ SPEC.loader.exec_module(mod)
 
 
 class PatchEmbedTests(unittest.TestCase):
+    def test_reader_ui_patch_includes_layout_fix_and_is_idempotent(self) -> None:
+        ui = (ROOT / "tools" / "reading_ui.js").read_bytes()
+        self.assertIn(b"dt-reader-hidden-modules-v1", ui)
+        self.assertIn(b"dt-reader-module-bar", ui)
+        source = b"stock-reader;dt-crumb-rows"
+        patched = mod.patch_reading_bytes(source, ui)
+        self.assertIn(mod.READING_MODULES_MARKER, patched)
+        self.assertEqual(mod.patch_reading_bytes(patched, ui), patched)
+        with self.assertRaises(ValueError):
+            mod.patch_reading_bytes(b"unrelated", ui)
+
+    def test_reader_cache_bust_updates_stock_previous_and_runtime_references(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            chunks = root / ".next" / "static" / "chunks"
+            chunks.mkdir(parents=True)
+            staging = chunks / "7764-4335d54f3e7d9eca.js"
+            previous = chunks / "7764-e188538c739af292.js"
+            runtime = chunks / "webpack-old.js"
+            manifest = root / ".next" / "page_client-reference-manifest.js"
+            data = b"new-reader-bytes"
+            staging.write_bytes(data)
+            previous.write_bytes(b"old-enhanced-reader")
+            runtime.write_text('u=()=>"static/chunks/7764-e188538c739af292.js"', encoding="utf-8")
+            manifest.write_text('["static/chunks/7764-4335d54f3e7d9eca.js","static/chunks/7764-e188538c739af292.js","static/chunks/webpack-old.js"]', encoding="utf-8")
+            mod.cache_bust_reading_bundle(root, staging)
+            digest = hashlib.sha256(data).hexdigest()[:16]
+            current = chunks / f"7764-{digest}.js"
+            self.assertEqual(current.read_bytes(), data)
+            expected = f"7764-{digest}.js"
+            self.assertIn(expected, manifest.read_text(encoding="utf-8"))
+            self.assertNotIn("7764-e188538c739af292.js", manifest.read_text(encoding="utf-8"))
+            rt = [p for p in chunks.glob("webpack-*.js") if expected.encode() in p.read_bytes()]
+            self.assertEqual(len(rt), 1)
+            self.assertIn(rt[0].name, manifest.read_text(encoding="utf-8"))
+
     def test_patch_replaces_bridge_and_expands_bilibili_stage_for_caption_strip(self) -> None:
         bridge = b"function $(){var CHANNEL=\"deeptutor-bilibili-embed\",ORIGIN=\"http://127.0.0.1:8768\";return [VIDEO,CAPTION];}"
         stock = (
