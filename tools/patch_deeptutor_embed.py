@@ -51,6 +51,8 @@ PARAGRAPH_NEW = r'''(0,a.jsxs)("div",{style:{marginTop:4},children:[
   ]})'''.replace("\n", "").encode("utf-8")
 PARAGRAPH_PREV = b'(0,a.jsx)("button",{type:"button",onClick:()=>R(Math.max(1,M-1)),disabled:M<=1,className:"rounded-lg px-2 py-1 text-[10.5px] text-[var(--muted-foreground)] hover:bg-[var(--muted)] disabled:opacity-30",children:I("Previous")}),'
 PARAGRAPH_NEXT = b'(0,a.jsx)("button",{type:"button",onClick:()=>R(Math.min(r.length,M+1)),disabled:M>=r.length,className:"rounded-lg px-2 py-1 text-[10.5px] text-[var(--muted-foreground)] hover:bg-[var(--muted)] disabled:opacity-30",children:I("Next")})'
+CAPTION_LIST_OLD = b',(0,a.jsx)("div",{"aria-live":"polite",className:"grid shrink-0 grid-cols-1 gap-1 rounded-xl bg-[var(--card)] px-3 py-2 text-[11.5px] leading-[1.55] shadow-[var(--dt-shadow-xs,0_0_0_1px_rgba(0,0,0,.06))]",children:[eL,ez].map('
+CAPTION_LIST_HIDDEN = b',"bilibili"!==e.source_kind&&(0,a.jsx)("div",{"aria-live":"polite",className:"grid shrink-0 grid-cols-1 gap-1 rounded-xl bg-[var(--card)] px-3 py-2 text-[11.5px] leading-[1.55] shadow-[var(--dt-shadow-xs,0_0_0_1px_rgba(0,0,0,.06))]",children:[eL,ez].map('
 
 
 def find_chunk(web_root: Path) -> Path:
@@ -98,6 +100,10 @@ def patch_bytes(source: bytes, bridge: bytes) -> bytes:
         if source.count(PARAGRAPH_PREV) != 1 or source.count(PARAGRAPH_NEXT) != 1:
             raise ValueError("找不到 DeepTutor 段落步进按钮（无法移除旧控件）")
         source = source.replace(PARAGRAPH_PREV + PARAGRAPH_NEXT, b"", 1)
+    if CAPTION_LIST_HIDDEN not in source:
+        if source.count(CAPTION_LIST_OLD) != 1:
+            raise ValueError("找不到 DeepTutor 下方压缩字幕列表（无法为 B站阅读模式隐藏）")
+        source = source.replace(CAPTION_LIST_OLD, CAPTION_LIST_HIDDEN, 1)
     return source
 
 

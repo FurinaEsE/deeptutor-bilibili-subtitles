@@ -341,7 +341,7 @@ class DownloadTests(TemporaryPlugin):
         self.assertEqual(dispatch({"operation": "describe_tool"})["definition"]["name"], "bilibili_subtitles")
         self.assertEqual(dispatch({"operation": "nope"})["error"].split(":")[0], "Unsupported plugin operation")
         http = dispatch({"operation": "handle_http", "http": {"method": "GET"}})["http"]
-        self.assertEqual((http["status"], http["body"]["version"]), (200, "0.7.1"))
+        self.assertEqual((http["status"], http["body"]["version"]), (200, "0.7.2"))
         self.assertIsInstance(http["body"]["logged_in"], bool)
 
     def test_import_failure_is_a_tool_error_not_a_crash(self) -> None:

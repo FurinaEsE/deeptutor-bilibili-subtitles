@@ -1,6 +1,15 @@
 # 验收记录
 
-本页记录实际执行过的验证。最新源码版本：**0.7.1（段落选择器、完整多行当前段落、播放控件自动隐藏）**；验证日期：2026-12-25。0.6.0 及更早版本的安装与验收记录保留在下方作为历史基线；其中 BiliSail 能力已在 0.6.0 移除。
+本页记录实际执行过的验证。最新源码版本：**0.7.2（移除旧两行压缩摘要，隐藏播放器顶部抬头与徽标）**；验证日期：2026-12-25。0.7.2 的安装态和真实浏览器记录见下一节；0.6.0 及更早版本的安装与验收记录保留在下方作为历史基线；其中 BiliSail 能力已在 0.6.0 移除。
+
+## 0.7.2 更干净的视频区域
+
+- **需求**：用户在实际观课时指出旧的两行压缩段落预览仍会截断，并且播放器左上课程抬头与右上「实时字幕 · 弹幕」徽标重复占位。用户要求保留上一版逐句实时字幕、完整当前段落和段落选择器，同时删除旧两行摘要，并隐藏视频顶部抬头。
+- **实现**：`tools/patch_deeptutor_embed.py` 新增可逆/幂等的 `CAPTION_LIST_OLD → CAPTION_LIST_HIDDEN` 替换，只有 `source_kind == "bilibili"` 时才跳过旧的两行摘要列表，其他资料来源保持原样。`embed_assets/index.html`、`player.css`、`player.js` 删除 `.topbar`、`#title`、`.live-tag`、`.live-dot`、`.shade-top` 以及标题赋值；弹幕层从画面顶部开始排布。版本统一为 **0.7.2**，静态资源带 `?v=0.7.2`。
+- **自动化**：隔离开发环境 `python -m unittest discover -s tests -q` **70 项全部通过**；`node --test tests/embed_bridge_test.js tests/danmaku_policy_test.js` 两项通过。新增测试覆盖旧摘要列表仅在 B站来源隐藏、重复应用补丁幂等、嵌入页不含旧标题/徽标/顶部遮罩；三个浏览器 JS 文件和补丁脚本通过 `node --check`。
+- **安装态**：最终 wheel 安装到宿主 `data\user\plugins\io.github.furinaese.bilibili-subtitles\versions\0.7.2\venv`，批准并启用；安装环境 `__version__ == "0.7.2"`。重启后 3782/8001/11500/8768 正常；不设置 `DEEPTUTOR_HOME` 直接启动安装版操作台，`/api/state` 返回 `version=0.7.2`、`logged_in=true`、`username=薄荷的逗猫棒`。DeepTutor 首页实际引用的 `webpack-81950e668b12f6f9.js` 将模块 `1241` 映射到新的内容寻址文件 `1241.15999cfac7accffa.js`；服务返回的嵌入 HTML 引用 `?v=0.7.2`，其源码不再含标题、顶栏、徽标或顶部遮罩，CSS 也不含 `.topbar`、`.shade-top` 和旧的 `top: 38px` 偏移。
+- **真机验收**：真实 Edge 强制刷新后，P6 课程页从上次的 26:35 恢复，视频左上课程抬头、右上「实时字幕 · 弹幕」徽标与顶部遮罩全部消失，画面内没有重复叠字。视频下方原先被截断的两行压缩摘要不再显示；仍保留完整「实时字幕」卡片、以时间＋内容预览显示的「选择段落」下拉列表，以及其下方自动换行的完整段落正文。播放中控件自动隐藏、实时字幕继续逐句更新；随后画面更新到 28:04，选择器/当前段同步到 28:04，卡片显示新当前句。验证结束时保留在课程页，未改动字幕或弹幕设置。
+- **最终产物**：`deeptutor_bilibili_subtitles-0.7.2-py3-none-any.whl` **85,592 字节**，SHA-256 `a13acdf3323d084a2b3da78bf38b8f285bfef401cc419d89de989558c2177522`；`deeptutor_bilibili_subtitles-0.7.2.tar.gz` **116,594 字节**，SHA-256 `1586e131eb3f02ff9d32fd6846804435f4b93d04dd0169088921a0fade4bf9db`。安装态使用的是同版本候选包（SHA-256 `9cdcb9905f83e6db1a092acdd66cf417792c5cf297cfcb23a9a7c4564f70bb4e`），与最终包解包后的文件内容相同，仅归档时间戳不同。sdist 已核对包含 `tools/`、`tests/`、`MANIFEST.in`、`THIRD_PARTY_NOTICES.md` 和更新后的 CHANGELOG；wheel 元数据版本为 0.7.2，包含更新后的播放器与补丁工具。
 
 ## 0.7.1 段落选择器、完整长文与播放控件自动隐藏
 

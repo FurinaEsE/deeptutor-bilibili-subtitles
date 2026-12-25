@@ -31,6 +31,9 @@ class PatchEmbedTests(unittest.TestCase):
             + mod.PARAGRAPH_PREV
             + mod.PARAGRAPH_NEXT
             + b"]}];}"
+            + b"after-paragraph;"
+            + mod.CAPTION_LIST_OLD
+            + b"eL,ez].map(...)})]"
         )
         patched = mod.patch_bytes(stock, bridge)
         self.assertIn(bridge, patched)
@@ -43,6 +46,9 @@ class PatchEmbedTests(unittest.TestCase):
         self.assertIn("R(Number(e.target.value))".encode(), patched)
         self.assertNotIn(mod.PARAGRAPH_PREV, patched)
         self.assertNotIn(mod.PARAGRAPH_NEXT, patched)
+        self.assertNotIn(mod.CAPTION_LIST_OLD, patched)
+        self.assertIn(mod.CAPTION_LIST_HIDDEN, patched)
+        self.assertIn(b'"bilibili"!==e.source_kind&&(0,a.jsx)', patched)
         self.assertEqual(mod.patch_bytes(patched, bridge), patched, "re-applying must be idempotent")
         broken = stock.replace(mod.BILIBILI_WRAPPER_OLD, b"unexpected-layout")
         with self.assertRaises(ValueError):

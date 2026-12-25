@@ -5,19 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
   <title>DeepTutor · Bilibili 内嵌播放器</title>
-  <link rel="stylesheet" href="/embed/player.css?v=0.7.1">
+  <link rel="stylesheet" href="/embed/player.css?v=0.7.2">
 </head>
 <body>
   <div id="player" class="player" data-state="loading">
     <video id="video" playsinline preload="metadata" aria-label="Bilibili 视频"></video>
-    <div class="shade shade-top" aria-hidden="true"></div>
     <div class="shade shade-bottom" aria-hidden="true"></div>
     <div id="danmaku" class="danmaku-layer" aria-hidden="true"></div>
-
-    <div class="topbar">
-      <div id="title" class="title">正在准备视频…</div>
-      <div class="live-tag"><span class="live-dot"></span>实时字幕 · 弹幕</div>
-    </div>
 
     <div id="loading" class="overlay loading" role="status">
       <span class="spinner" aria-hidden="true"></span>
@@ -114,7 +108,7 @@
       </div>
     </div>
   </div>
-  <script src="/embed/danmaku-policy.js?v=0.7.1"></script>
-  <script src="/embed/player.js?v=0.7.1"></script>
+  <script src="/embed/danmaku-policy.js?v=0.7.2"></script>
+  <script src="/embed/player.js?v=0.7.2"></script>
 </body>
 </html>

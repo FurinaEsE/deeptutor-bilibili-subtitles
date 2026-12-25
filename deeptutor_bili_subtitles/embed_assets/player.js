@@ -10,7 +10,6 @@
   var loadingText = document.getElementById("loadingText");
   var errorBox = document.getElementById("error");
   var errorText = document.getElementById("errorText");
-  var titleEl = document.getElementById("title");
   var subtitleEl = document.getElementById("subtitle");
   var danmakuLayer = document.getElementById("danmaku");
   var playButton = document.getElementById("play");
@@ -45,8 +44,9 @@
   var pendingMessageSeek = null;
   // One caption switch controls both surfaces. Standalone previews draw it
   // over the picture; inside DeepTutor the bridge draws the same current
-  // sentence *below* the video, keeping the picture clean. DeepTutor's own
-  // compressed transcript stays on its separate, slower timeline.
+  // sentence *below* the video, keeping the picture clean. The DeepTutor
+  // adapter hides its old compressed transcript list for Bilibili sources;
+  // the paragraph selector and complete current paragraph remain available.
   var subtitlesVisible = true;
   var danmakuEnabled = true;
   var settings = loadStoredSettings();
@@ -770,7 +770,6 @@
       segmentStarts.push(sum);
       sum += segmentLengths[i];
     }
-    titleEl.textContent = String(data.title || payload.bvid || "Bilibili 视频");
     progress.max = String(Math.max(total, .001));
     durationLabel.textContent = fmt(total);
     applyDanmakuSettings();
