@@ -1,6 +1,15 @@
 # 验收记录
 
-本页记录实际执行过的验证。最新源码版本：**0.7.2（移除旧两行压缩摘要，隐藏播放器顶部抬头与徽标）**；验证日期：2026-12-25。0.7.2 的安装态和真实浏览器记录见下一节；0.6.0 及更早版本的安装与验收记录保留在下方作为历史基线；其中 BiliSail 能力已在 0.6.0 移除。
+本页记录实际执行过的验证。最新源码版本：**0.7.4（恢复原布局；字幕按钮只控制画面内悬浮字幕，下方实时字幕独立更新）**；验证日期：2026-12-25。0.7.4 的记录见下一节；0.7.2 及更早版本保留在下方作为历史基线；其中 BiliSail 能力已在 0.6.0 移除。
+
+## 0.7.4 恢复原布局，字幕开关与下方实时字幕解耦
+
+- **需求与回滚**：用户要求恢复 DeepTutor 原布局，并明确播放器「字幕」按钮只负责打开或关闭视频画面内的悬浮字幕，视频下方实时字幕保持不变。v0.7.3 的全局快捷入口属于未发布的本地实验，已整体撤回并留在本机 stash；不随本版本发布，也未写入 DeepTutor 根布局。源码基线回到已发布的 v0.7.2，只保留本次字幕开关修正。
+- **实现**：`deeptutor_bili_subtitles/embed_assets/player.js` 移除内嵌模式强制隐藏悬浮字幕的分支，`subtitleEl.hidden = !subtitlesVisible;`：默认显示，点「字幕」仅切换这一层；状态消息继续携带当前细粒度 `caption`。`tools/embed_bridge.js` 对正常播放状态始终执行 `showLive(String(m.caption||""),true,true)`，不再用 `captionsEnabled` 隐藏下方卡片。DeepTutor 原段落选择器和完整正文卡片保留。
+- **自动化**：使用携带 `segno` 等依赖的插件运行环境执行 `python -m unittest discover -s tests`，**70 项全部通过**；`node --test tests/embed_bridge_test.js tests/danmaku_policy_test.js` **2 项通过**。新增回归断言确认 `captionsEnabled:false` 时下方卡片仍显示当前句。
+- **真实浏览器验证**：使用独立认证的 Headless Edge 打开迁移后的 P6 课程页并等待播放器就绪；父页面有「实时字幕」「选择段落」，没有「B站字幕操作台」全局入口。直接检查内嵌播放器：初始 `overlayHidden=false`、字幕按钮 `aria-pressed=true`，当前句为“那你比方说这个这个就是极小值”；点击「字幕」后 `overlayHidden=true`、`aria-pressed=false`；再次点击恢复为 `overlayHidden=false`、`aria-pressed=true`。在集成页面里点击关闭悬浮字幕后，父页面仍保留可见的「实时字幕」与「选择段落」，且无 JavaScript 异常。用户亦独立确认：悬浮层与下方实时字幕相互独立，下方继续逐句同步。
+- **边界**：自动化过程中多次启动的桌面 Edge 测试窗口曾出现白屏或渲染进程无响应；同一服务在干净认证浏览器中加载正常，不能把陈旧测试窗口的状态当作功能通过证据，亦没有据此判定补丁损坏。最终安装与发布校验见本节末尾补记。
+- **最终安装验收（2026-12-25）**：最终 wheel 经 `deeptutor plugin install --sha256` 安装到新的隔离环境 `data\user\plugins\io.github.furinaese.bilibili-subtitles\versions\0.7.4\venv`，随后 `approve`、`enable`；旧版本目录保留，没有执行卸载，原账号和字幕数据继续可用。用 DeepTutor 根目录正式启停脚本重启，后端 `/health`、前端、嵌入服务 `/health` 均返回 200，字幕面板 `/api/state` 返回 `version=0.7.4`、`logged_in=true`；页面 HTML 只引用原布局，无实验布局或旧适配器引用。针对这一最终安装再次运行真实认证浏览器检查：父页面 `hasLive=true, hasSelector=true, hasShortcut=false`；内嵌播放器就绪 `ready=4`、初始 `overlayHidden=false, toggle=true`；点击后 `overlayHidden=true, toggle=false`，父页面仍 `hasLive=true, hasSelector=true`；重开后恢复显示，异常数 0。最终发布产物：wheel 85,763 字节，SHA-256 `b1363127481005bed85f050c727fe934748989fff4bf0fa483a7d1114e947dd9`；sdist 117,500 字节，SHA-256 `92b5035f7561b4e8c8a06e18d44fd4a8b05e9ccfe3c1d85e1b5f18906bfd9ced`。
 
 ## 0.7.2 更干净的视频区域
 

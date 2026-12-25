@@ -135,12 +135,14 @@ assert.equal(seeks().length, 0);
 assert.equal(bridge.times.at(-1)[0], 101.6);
 assert.equal(captionText(), "第三句实时字幕");
 
-// The caption switch in the player travels in the same state message and
-// controls only the fine caption strip; DeepTutor's own timeline is untouched.
+// The player's caption switch controls only the overlay inside the video.
+// DeepTutor's independent live-caption card below the video stays visible
+// and continues following the fine-grained Bilibili caption.
 state(102.0, { caption: "不应画在画面上", embedded: 1 });
 assert.equal(captionText(), "不应画在画面上");
 state(102.2, { caption: "隐藏的字幕", captionsEnabled: false });
-assert.equal(captionNode(), null, "turning player captions off hides the fine caption strip");
+assert.notEqual(captionNode(), null, "turning the overlay off must not hide the live caption below");
+assert.equal(captionText(), "隐藏的字幕");
 state(102.4, { caption: "重新显示的字幕", captionsEnabled: true });
 assert.equal(captionText(), "重新显示的字幕");
 

@@ -3,7 +3,6 @@
 
   var CHANNEL = "deeptutor-bilibili-embed";
   var params = new URLSearchParams(window.location.search);
-  var embeddedMode = params.get("embedded") === "1";
   var player = document.getElementById("player");
   var video = document.getElementById("video");
   var loading = document.getElementById("loading");
@@ -42,11 +41,9 @@
   var shouldAutoplay = false;
   var metadataReady = false;
   var pendingMessageSeek = null;
-  // One caption switch controls both surfaces. Standalone previews draw it
-  // over the picture; inside DeepTutor the bridge draws the same current
-  // sentence *below* the video, keeping the picture clean. The DeepTutor
-  // adapter hides its old compressed transcript list for Bilibili sources;
-  // the paragraph selector and complete current paragraph remain available.
+  // This switch controls only the caption box drawn over the video. The
+  // current sentence is still reported in state for DeepTutor's independent
+  // live-caption card below the video, which this switch never hides.
   var subtitlesVisible = true;
   var danmakuEnabled = true;
   var settings = loadStoredSettings();
@@ -265,9 +262,9 @@
         subtitleEl.textContent = String(found.text || "");
         displayedSubtitle = found;
       }
-      // DeepTutor hosts the caption below the picture. Only standalone mode
-      // paints it over the video itself.
-      subtitleEl.hidden = embeddedMode || !subtitlesVisible;
+      // Toggling off hides only this in-video overlay. The state message below
+      // still carries the sentence for DeepTutor's live-caption card.
+      subtitleEl.hidden = !subtitlesVisible;
     } else {
       subtitleEl.hidden = true;
       displayedSubtitle = null;

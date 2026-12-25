@@ -79,7 +79,10 @@ function $({source:e,startSeconds:t,duration:r,title:n,onController:l,onTime:i,o
       /* Normal playback advances between state messages. Never treat that
          advance as failure to reach the old position and seek it backwards. */
       s.wanted=now;
-      showLive(String(m.caption||""),m.captionsEnabled!==false,true);
+      /* The player's subtitle switch controls its in-video overlay only.
+         DeepTutor's live caption below the video always follows the caption
+         reported in state, whether that overlay is on or off. */
+      showLive(String(m.caption||""),true,true);
       cb.current.onTime(now,s.duration||Number(r)||0);
     }
     window.addEventListener("message",onMessage);
