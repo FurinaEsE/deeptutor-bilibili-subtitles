@@ -6,6 +6,39 @@
 
 一个本地优先的 [DeepTutor](https://github.com/HKUDS/DeepTutor) 第三方插件：扫码登录哔哩哔哩，读取视频已有的时间轴字幕和弹幕，导入 DeepTutor 的「沉浸式阅读」，一边看课，一边点击字幕或在右侧向伴读提问。
 
+## 一键部署（交给 Agent）
+
+下面的提示词可以直接交给有终端权限的编码 Agent，在本机部署或升级 **DeepTutor 1.7.7 + Bilibili 字幕助手 0.7.7**。模型密钥与 B站扫码登录由用户本人完成；Agent 不应读取、打印或提交任何凭据。
+
+```text
+请先阅读 https://github.com/FurinaEsE/deeptutor-bilibili-subtitles/blob/main/README.md 的「一键部署（交给 Agent）」章节，再在本机按其中的手动步骤部署/升级并验收 DeepTutor 1.7.7 + Bilibili 字幕助手 0.7.7；保留现有配置、登录数据和插件，需要模型密钥或 B站扫码时让我本人完成，不要打印任何凭据，遇到错误先诊断修复，最后以实际检查结果汇报。
+```
+
+### 手动步骤（Agent 照此执行）
+
+1. **确认环境与安装 DeepTutor。** 需要 Windows、Python 3.11–3.14、Node.js 20.9+ 和 Git。若已有可用的 DeepTutor 1.7.7，复用其虚拟环境和运行数据，不要卸载已有插件。否则新建并激活虚拟环境后执行 `python -m pip install -U "deeptutor[full]==1.7.7"`，再运行 `deeptutor init` 配置模型（让用户本人填写密钥）并记下虚拟环境的 `Lib\site-packages` 路径。
+2. **下载并校验 wheel。** 从 [v0.7.7 Release](https://github.com/FurinaEsE/deeptutor-bilibili-subtitles/releases/tag/v0.7.7) 下载 `deeptutor_bilibili_subtitles-0.7.7-py3-none-any.whl`，确认 SHA-256 为 `06c34f936026cd00522782bca79390b4140c538faac6f9dd7baff2bc9b895067`。
+3. **安装、批准并启用插件。** 先停止正在运行的 DeepTutor，然后在 DeepTutor 所在虚拟环境中依次执行：
+
+   ```powershell
+   $wheel = 'C:\Downloads\deeptutor_bilibili_subtitles-0.7.7-py3-none-any.whl'
+   deeptutor plugin install $wheel --sha256 06c34f936026cd00522782bca79390b4140c538faac6f9dd7baff2bc9b895067
+   deeptutor plugin approve io.github.furinaese.bilibili-subtitles
+   deeptutor plugin enable io.github.furinaese.bilibili-subtitles
+   deeptutor plugin info io.github.furinaese.bilibili-subtitles
+   ```
+
+   最后一条应显示版本 `0.7.7`、状态 `enabled`，并给出该插件的隔离环境路径。
+4. **应用可逆的前端界面增强。** 获取插件仓库源码（`git clone --depth 1 https://github.com/FurinaEsE/deeptutor-bilibili-subtitles.git`，或下载对应源码包），在仓库目录用 DeepTutor 虚拟环境的 Python 执行：
+
+   ```powershell
+   python tools\patch_deeptutor_embed.py --site-packages 'C:\path\to\deeptutor\.venv\Lib\site-packages' --apply
+   ```
+
+   将示例路径替换为第 1 步确认的实际路径。该工具针对 DeepTutor 1.7.7 的编译产物，可重复执行，保留备份并支持 `--status` 与 `--restore`。不应用补丁时，DeepTutor 仍使用官方 iframe，但不具备本项目提供的自建播放器、并排伴读、贴底悬浮字幕、段落选择与完整长文等界面能力。
+5. **启动 DeepTutor 与独立字幕操作台。** 正常启动 `deeptutor start`（或你现有的 DeepTutor 启动脚本）。再从 `deeptutor plugin info io.github.furinaese.bilibili-subtitles` 找到 0.7.7 隔离环境，用其中的 `python.exe`/`pythonw.exe` 启动 `-m deeptutor_bili_subtitles.panel --port 8768 --no-browser`；操作台只监听 `127.0.0.1:8768`。
+6. **验收。** 确认 `http://localhost:3782`、`http://127.0.0.1:8001/health`、`http://127.0.0.1:8768/api/state` 正常；`/api/state` 应显示 `version: "0.7.7"`。提示用户本人在操作台扫码登录 B站（页面拿不到 Cookie；不要把凭据写入对话或日志），再实际导入一个含字幕的视频，验证播放、贴底悬浮字幕、下方实时字幕卡、段落选择、长资料名 **▾/▴** 展开以及伴读并排显示；最后汇报实际检查结果与仍需用户完成的步骤。
+
 ## DeepTutor 社区投稿
 
 本项目已在 DeepTutor 官方仓库提交社区目录收录申请：[HKUDS/DeepTutor#3972](https://github.com/HKUDS/DeepTutor/pull/3972)，并在官方社区发布了介绍帖：[Show and tell · Bilibili course subtitles + synchronized danmaku](https://github.com/HKUDS/DeepTutor/discussions/3967)。目录 PR 目前是**待维护者审核**状态，不代表已被官方收录或背书；审核与发布信息见 [docs/community-submission.md](docs/community-submission.md)。
@@ -128,7 +161,7 @@ node --check deeptutor_bili_subtitles/panel_assets/panel.js
 python -m build
 ```
 
-测试覆盖：链接/分P解析、字幕轨道与缓存、导入桥、精简操作台与令牌校验、弹幕模式/字体/权重过滤与限流、播放器嵌入、双时间轴实时字幕与进度桥，以及托管版操作台优先使用活动 `runtime` 数据根的回归测试。当前为 **70 项 Python 测试**，另有弹幕策略和进度桥的 Node 回归测试。真实安装与浏览器验证记录见 [docs/verification.md](docs/verification.md)。
+测试覆盖：链接/分P解析、字幕轨道与缓存、导入桥、精简操作台与令牌校验、弹幕模式/字体/权重过滤与限流、播放器嵌入、双时间轴实时字幕与进度桥、阅读区界面增强，以及托管版操作台优先使用活动 `runtime` 数据根的回归测试。当前为 **71 项 Python 测试**，另有弹幕策略和进度桥的 Node 回归测试。真实安装与浏览器验证记录见 [docs/verification.md](docs/verification.md)。
 
 ## 许可
 
