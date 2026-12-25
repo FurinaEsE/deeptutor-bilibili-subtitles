@@ -29,7 +29,6 @@ import hashlib
 from pathlib import Path
 import re
 import shutil
-import sys
 
 
 STOCK_PREFIX = b"function $({source:e,startSeconds:t,duration:r,title:n,onController:l,onTime:i,onError:o})"
@@ -195,7 +194,10 @@ def main() -> int:
             runtime_web = candidate
     if runtime_web is not None and runtime_web.resolve() not in {p.resolve() for p in roots}:
         roots.append(runtime_web)
-    targets = [(find_chunk(root), backup_path(find_chunk(root), backup_dir)) for root in roots]
+    targets: list[tuple[Path, Path]] = []
+    for root in roots:
+        chunk = find_chunk(root)
+        targets.append((chunk, backup_path(chunk, backup_dir)))
     if args.status:
         for chunk, backup in targets:
             current = chunk.read_bytes()

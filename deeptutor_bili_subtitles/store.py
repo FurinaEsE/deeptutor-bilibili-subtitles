@@ -6,11 +6,10 @@ import json
 import os
 from pathlib import Path
 import sys
-import time
 from typing import Any, Mapping
 
 from . import PLUGIN_ID
-from .ui import PLACEHOLDER_SVG, write_frontend
+from .ui import write_frontend
 
 
 def _is_runtime_data_root(path: Path) -> bool:
@@ -181,10 +180,3 @@ class PluginStore:
             # The QR is still returned in the tool result even if an unusual
             # read-only installation prevents refreshing the static page.
             return False
-
-    def reset_ui(self, state: str = "logged_out", account: Mapping[str, Any] | None = None) -> bool:
-        return self.publish_ui(state, qr_svg=None if state != "logged_in" else None, account=account)
-
-
-def now_epoch() -> float:
-    return time.time()

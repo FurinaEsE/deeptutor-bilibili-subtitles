@@ -80,12 +80,12 @@
     try {
       var raw = window.localStorage.getItem(SETTINGS_KEY);
       if (raw) stored = JSON.parse(raw);
-    } catch (_) { /* storage may be disabled by browser policy */ }
+    } catch { /* storage may be disabled by browser policy */ }
     return policy.normaliseSettings(stored);
   }
 
   function saveSettings() {
-    try { window.localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch (_) { /* optional */ }
+    try { window.localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch { /* optional */ }
   }
 
   function syncSettingControls(syncWords) {
@@ -152,7 +152,7 @@
     if (data) {
       Object.keys(data).forEach(function (key) { message[key] = data[key]; });
     }
-    try { parent.postMessage(message, "*"); } catch (_) { /* top-level opening */ }
+    try { parent.postMessage(message, "*"); } catch { /* top-level opening */ }
   }
 
   function sendState() {
@@ -274,7 +274,7 @@
   // ------------------------------------------------------------------- danmaku
   function cancelDanmaku() {
     activeDanmaku.forEach(function (row) {
-      try { row.animation.cancel(); } catch (_) { /* already removed */ }
+    try { row.animation.cancel(); } catch { /* already removed */ }
       if (row.element && row.element.parentNode) row.element.parentNode.removeChild(row.element);
     });
     activeDanmaku = [];
@@ -386,14 +386,14 @@
 
   function setDanmakuRunning(running) {
     activeDanmaku.forEach(function (row) {
-      try { if (running) row.animation.play(); else row.animation.pause(); } catch (_) { /* ignore */ }
+    try { if (running) row.animation.play(); else row.animation.pause(); } catch { /* ignore */ }
     });
   }
 
   function applyRate() {
     var rate = Number(video.playbackRate || 1);
     activeDanmaku.forEach(function (row) {
-      try { row.animation.playbackRate = rate; } catch (_) { /* ignore */ }
+    try { row.animation.playbackRate = rate; } catch { /* ignore */ }
     });
   }
 

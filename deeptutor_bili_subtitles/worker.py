@@ -10,7 +10,7 @@ from typing import Any, Mapping
 
 import segno
 
-from . import PAGE_URL, PLUGIN_ID, TOOL_ID, __version__
+from . import PAGE_URL, TOOL_ID, __version__
 from .client import (
     BiliAuthError,
     BiliClient,

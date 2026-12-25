@@ -422,7 +422,7 @@ class PanelRequestHandler(BaseHTTPRequestHandler):
     def do_HEAD(self) -> None:  # noqa: N802
         self._serve("HEAD")
 
-    def log_message(self, fmt: str, *args: Any) -> None:
+    def log_message(self, _fmt: str, *args: Any) -> None:
         # Do not log query strings, headers, or action bodies. The process is
         # started without a console by the desktop shortcut, so stay silent.
         return
@@ -445,12 +445,9 @@ def _panel_already_running(port: int) -> bool:
         return False
 
 
-def _shortcut_specs(python_executable: Path, port: int) -> list[tuple[Path, str]]:
+def _shortcut_specs(port: int) -> list[tuple[Path, str]]:
     """Build Windows shortcut paths and command-line arguments."""
 
-    executable = Path(python_executable)
-    pythonw = executable.with_name("pythonw.exe")
-    target = pythonw if pythonw.is_file() else executable
     args = f'-m deeptutor_bili_subtitles.panel --port {int(port)}'
     home = Path.home()
     desktop = Path(os.environ.get("USERPROFILE") or home) / "Desktop"
@@ -478,7 +475,9 @@ def install_windows_shortcuts(*, port: int = DEFAULT_PORT, python_executable: st
     if os.name != "nt":
         raise RuntimeError("桌面快捷方式安装仅支持 Windows；其他系统请直接运行 python -m deeptutor_bili_subtitles.panel。")
     python = Path(python_executable or sys.executable).resolve()
-    specs = _shortcut_specs(python, port)
+    pythonw = python.with_name("pythonw.exe")
+    target = pythonw if pythonw.is_file() else python
+    specs = _shortcut_specs(port)
     created: list[str] = []
     flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
     for shortcut, args in specs:
@@ -488,7 +487,7 @@ def install_windows_shortcuts(*, port: int = DEFAULT_PORT, python_executable: st
             "$ErrorActionPreference='Stop';"
             "$w=New-Object -ComObject WScript.Shell;"
             f"$s=$w.CreateShortcut({_ps_quote(str(shortcut))});"
-            f"$s.TargetPath={_ps_quote(str((python.with_name('pythonw.exe')) if python.with_name('pythonw.exe').is_file() else python))};"
+            f"$s.TargetPath={_ps_quote(str(target))};"
             f"$s.Arguments={_ps_quote(args)};"
             f"$s.WorkingDirectory={_ps_quote(str(Path.home()))};"
             f"$s.Description={_ps_quote(description)};"

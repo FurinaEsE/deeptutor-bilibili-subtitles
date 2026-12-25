@@ -23,7 +23,7 @@ function $({source:e,startSeconds:t,duration:r,title:n,onController:l,onTime:i,o
         var data={channel:CHANNEL,type:"command",name:name};
         if(extra)Object.keys(extra).forEach(function(key){data[key]=extra[key]});
         frame.contentWindow.postMessage(data,ORIGIN);
-      }catch(_){/* the iframe may still be navigating */}
+      }catch{/* the iframe may still be navigating */}
     }
     send.current=post;
     return{

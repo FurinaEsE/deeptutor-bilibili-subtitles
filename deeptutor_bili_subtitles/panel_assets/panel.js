@@ -3,7 +3,6 @@
 
   const $ = (id) => document.getElementById(id);
   const token = document.body.dataset.token || '';
-  const deepTutorUrl = document.body.dataset.deeptutor || '';
   const state = { loggedIn: false, pending: false, busy: false, pollTimer: null, importSource: '' };
 
   const el = {
@@ -76,13 +75,13 @@
     let response;
     try {
       response = await fetch(path, options);
-    } catch (_) {
+    } catch {
       throw new Error('无法连接本机操作台。请确认桌面快捷方式或后台服务仍在运行。');
     }
     let data;
     try {
       data = await response.json();
-    } catch (_) {
+    } catch {
       throw new Error('操作台返回了无法识别的结果，请刷新页面后重试。');
     }
     if (!response.ok && data && data.ok !== false) {

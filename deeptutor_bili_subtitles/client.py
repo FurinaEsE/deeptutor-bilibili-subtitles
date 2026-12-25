@@ -175,11 +175,9 @@ class BiliClient:
         timeout: float = 18.0,
         *,
         opener: Any | None = None,
-        sleep: Any | None = None,
     ) -> None:
         self.timeout = float(timeout)
         self._opener = opener or urlopen
-        self._sleep = sleep or time.sleep
 
     def _get_json(
         self,
@@ -698,10 +696,6 @@ def select_track(tracks: Sequence[Mapping[str, Any]]) -> dict[str, Any] | None:
         return tier, kind_rank, _language_rank(language), str(track.get("id") or "")
 
     return dict(sorted(tracks, key=key)[0])
-
-
-def track_kind_label(kind: str) -> str:
-    return {"human": "人工字幕", "ai": "AI 字幕", "unknown": "字幕"}.get(kind, "字幕")
 
 
 def parse_bili_source(source: str) -> dict[str, Any]:

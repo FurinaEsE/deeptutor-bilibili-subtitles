@@ -12,7 +12,7 @@ import html
 from pathlib import Path
 from typing import Any, Mapping
 
-from . import PAGE_ID, PLUGIN_ID, __version__
+from . import __version__
 
 
 PLACEHOLDER_SVG = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 360" role="img" aria-label="等待生成登录二维码">
@@ -164,9 +164,3 @@ def write_frontend(
         temporary = target.with_name(target.name + ".rendering")
         temporary.write_text(content, encoding="utf-8", newline="\n")
         temporary.replace(target)
-
-
-def plugin_page_badge() -> str:
-    """Small stable identifier used in README/static tests."""
-
-    return f"{PLUGIN_ID}:{PAGE_ID}"
