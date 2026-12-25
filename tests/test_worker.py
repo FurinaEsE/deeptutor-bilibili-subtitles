@@ -341,23 +341,8 @@ class DownloadTests(TemporaryPlugin):
         self.assertEqual(dispatch({"operation": "describe_tool"})["definition"]["name"], "bilibili_subtitles")
         self.assertEqual(dispatch({"operation": "nope"})["error"].split(":")[0], "Unsupported plugin operation")
         http = dispatch({"operation": "handle_http", "http": {"method": "GET"}})["http"]
-        self.assertEqual((http["status"], http["body"]["version"]), (200, "0.7.5"))
+        self.assertEqual((http["status"], http["body"]["version"]), (200, "0.7.4"))
         self.assertIsInstance(http["body"]["logged_in"], bool)
-
-    def test_open_console_returns_clickable_local_link_without_changing_state(self) -> None:
-        before = self.plugin.store.load_cookies()
-        definition = dispatch({"operation": "describe_tool"})["definition"]
-        action = next(item for item in definition["parameters"] if item["name"] == "action")
-        self.assertIn("open_console", action["enum"])
-        self.assertIn("不打开浏览器", definition["description"])
-
-        result = self.plugin.execute({"action": "open_console"})
-        self.assertTrue(result["success"])
-        self.assertEqual(result["metadata"]["console_url"], "http://127.0.0.1:8768/")
-        self.assertEqual(result["metadata"]["entry"], "local_browser_link")
-        self.assertIn("[▶ B站字幕操作台](http://127.0.0.1:8768/)", result["content"])
-        self.assertIn("桌面「B站字幕操作台」", result["content"])
-        self.assertEqual(self.plugin.store.load_cookies(), before)
 
     def test_import_failure_is_a_tool_error_not_a_crash(self) -> None:
         from deeptutor_bili_subtitles.library_import import HostImportError
