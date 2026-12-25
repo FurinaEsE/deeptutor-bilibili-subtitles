@@ -1,6 +1,6 @@
 # DeepTutor · 哔哩哔哩字幕助手
 
-[![Status: v0.7.4](https://img.shields.io/badge/status-v0.7.4-fb7299)](#)
+[![Status: v0.7.5](https://img.shields.io/badge/status-v0.7.5-fb7299)](#)
 [![License: MIT](https://img.shields.io/badge/license-MIT-2f81f7)](./LICENSE)
 [![Python: 3.11+](https://img.shields.io/badge/python-3.11%2B-3776ab)](./pyproject.toml)
 
@@ -21,6 +21,7 @@
 - **播放控件自动隐藏**：视频播放且鼠标空闲约 3 秒后，底部控制栏淡出并隐藏光标，让网课画面更干净；移动鼠标、触摸、按键、滚轮或打开设置会立即恢复。暂停、播放结束、拖动进度或打开设置时控制栏保持可见。
 - **原生定时资料**：每个分P是一个 `render_mode="video"` 的原生阅读资料，带逐句时间引用、字幕搜索和上下文，伴读知道当前播放时间附近的字幕内容。
 - **本地可视化操作台**：用系统 Python 启动轻量网页（默认 `http://127.0.0.1:8768/`），可点击完成扫码/退出登录、粘贴链接并选择全部P/此P导入。只监听回环地址，页面写入请求有会话级随机校验令牌，凭据不会发给页面。操作台不提供分P浏览、单独下载或旧式纯文本导入入口；这些由对话工具保留用于兼容。
+- **在对话里直接打开操作台**：对助手说“打开 B站字幕操作台”或“打开字幕助手”，`bilibili_subtitles(action="open_console")` 会返回可点击的「▶ B站字幕操作台」链接。它只生成本机入口，不自动启动浏览器、不修改宿主页面，也不影响账号或登录。若操作台尚未启动，先双击桌面快捷方式或运行 DeepTutor 启动脚本，再点链接即可。
 - **无遥测、无广告、无模型 API Key**：不需要额外服务或付费模型调用；只需要 DeepTutor、网络与自己的 B站账号。
 
 ## 工作原理
@@ -53,7 +54,7 @@ DeepTutor 沉浸式阅读 → 自建内嵌播放器（视频 + 弹幕）
 
 ```powershell
 $dt = 'D:\Program Files\DeepTutor'
-$wheel = 'C:\Downloads\deeptutor_bilibili_subtitles-0.7.4-py3-none-any.whl'
+$wheel = 'C:\Downloads\deeptutor_bilibili_subtitles-0.7.5-py3-none-any.whl'
 $env:DEEPTUTOR_HOME = "$dt\runtime"
 
 & "$dt\.venv\Scripts\deeptutor.exe" plugin install $wheel
@@ -81,6 +82,8 @@ $env:DEEPTUTOR_HOME = "$dt\runtime"
 3. 点击后选择「导入全部P」或「只导入此P」；页面会显示当前进度和结果。
 4. 点击「打开 DeepTutor」进入伴读，或直接打开本机自建播放器预览。
 
+也可以直接在 DeepTutor 对话里说“打开字幕操作台”或“打开字幕助手”，让助手调用 `open_console` 给出可点击的 `http://127.0.0.1:8768/` 链接；点击后由浏览器打开同一操作台。此入口不注入 DeepTutor 页面，也不自动替用户启动浏览器。
+
 ### 在 DeepTutor 中观看与提问
 
 1. 打开已导入的「沉浸式阅读」资料。
@@ -100,6 +103,7 @@ $env:DEEPTUTOR_HOME = "$dt\runtime"
 | `import_to_library(source, pages, mode)` | 将已缓存字幕导入；默认 `mode="native"`，`text` 仅旧式纯文本兼容 |
 | `download_subtitles(source, pages)` | 兼容入口：只缓存字幕，不自动导入 |
 | `list_pages(source)` | 兼容入口：查询分P元数据 |
+| `open_console` | 返回可点击的本机字幕操作台入口；不修改登录，不需要 `source`，不会自动打开浏览器 |
 
 ## 权限与数据
 
@@ -127,7 +131,7 @@ node --check deeptutor_bili_subtitles/panel_assets/panel.js
 python -m build
 ```
 
-测试覆盖：链接/分P解析、字幕轨道与缓存、导入桥、精简操作台与令牌校验、弹幕模式/字体/权重过滤与限流、播放器嵌入、双时间轴实时字幕与进度桥，以及托管版操作台优先使用活动 `runtime` 数据根的回归测试。当前为 **70 项 Python 测试**，另有弹幕策略和进度桥的 Node 回归测试。真实安装与浏览器验证记录见 [docs/verification.md](docs/verification.md)。
+测试覆盖：链接/分P解析、字幕轨道与缓存、导入桥、精简操作台与令牌校验、弹幕模式/字体/权重过滤与限流、播放器嵌入、双时间轴实时字幕与进度桥、托管版操作台活动数据根，以及对话入口 `open_console` 的回归测试。当前为 **71 项 Python 测试**，另有弹幕策略和进度桥的 Node 回归测试。真实安装与浏览器验证记录见 [docs/verification.md](docs/verification.md)。
 
 ## 许可
 

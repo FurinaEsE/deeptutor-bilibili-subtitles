@@ -1,6 +1,15 @@
 # 验收记录
 
-本页记录实际执行过的验证。最新源码版本：**0.7.4（恢复原布局；字幕按钮只控制画面内悬浮字幕，下方实时字幕独立更新）**；验证日期：2026-12-25。0.7.4 的记录见下一节；0.7.2 及更早版本保留在下方作为历史基线；其中 BiliSail 能力已在 0.6.0 移除。
+本页记录实际执行过的验证。最新源码版本：**0.7.5（对话工具可打开字幕操作台）**；验证日期：2026-12-25。0.7.5 的记录见下一节；0.7.4 及更早版本保留在下方作为历史基线；其中 BiliSail 能力已在 0.6.0 移除。
+
+## 0.7.5 对话里直接打开字幕操作台
+
+- **需求与范围**：用户先询问能否在 DeepTutor 导入视频并阅读插件规则，最终选择先做风险最小的方案 A：已有 DeepTutor 对话工具 `bilibili_subtitles` 增加 `open_console`，返回可点击的本机链接。没有修改 DeepTutor 根布局、没有注入全局按钮、没有自动打开浏览器或更改 B站登录态。真正嵌在宿主页眉/侧栏的常驻入口（方案 B）需要 DeepTutor 上游提供稳定的 launcher 插槽，仍需单独实施与评审。
+- **实现**：`deeptutor_bili_subtitles/__init__.py` 将版本设为 `0.7.5` 并导出 `CONSOLE_URL="http://127.0.0.1:8768/"`；`worker.py` 在工具枚举、参数说明和 `execute` 分派中增加 `open_console`，返回 `success=true`、Markdown 链接及 `metadata={"console_url":"http://127.0.0.1:8768/","entry":"local_browser_link"}`。提示语说明浏览器无法连接时应先启动桌面快捷方式或 DeepTutor 启动脚本。`pyproject.toml`、`deeptutor.plugin.json`、两份嵌入/插件页面和静态资源版本同步为 `0.7.5`；README 增加对话示例“打开字幕操作台”和工具表，CHANGELOG 记录本次新增能力。
+- **自动化**：源码隔离环境 `python -m unittest discover -s tests` **71 项全部通过**；新增用例验证 `open_console` 在工具枚举中、返回可点击的 `http://127.0.0.1:8768/`、`entry=local_browser_link`，并且不改变原登录 Cookie 或其他工具动作。`node --test tests/embed_bridge_test.js tests/danmaku_policy_test.js` **2 项通过**，播放器、弹幕策略、操作台 Javascript `node --check` 通过。
+- **安装态**：最终 wheel `deeptutor_bilibili_subtitles-0.7.5-py3-none-any.whl` **86,519 字节**，SHA-256 `9500d40980fae00c728513fa4599a116c0e4bce7fe551dafba94376818a28545`，由 DeepTutor 插件管理器校验哈希后安装到活动数据根 `data\user\plugins\io.github.furinaese.bilibili-subtitles\versions\0.7.5\venv`，随后 approve、enable；未卸载旧版本，原账号、字幕缓存和材料保留。使用 DeepTutor 根目录启动/停止脚本重启后，3782 前端、8001 后端、11500 嵌入服务及手工启动的 8768 操作台正常；`/api/state` 返回 `version=0.7.5`、`logged_in=true`、`username=薄荷的逗猫棒`。
+- **安装环境实际调用**：用已安装的 0.7.5 隔离环境 Python 导入包并运行 worker `dispatch({"operation":"execute_tool","arguments":{"action":"open_console"}})`，确认包版本与枚举包含 `open_console`，成功返回“点击打开 [▶ B站字幕操作台](http://127.0.0.1:8768/)…”及 `entry=local_browser_link`。这次核验发生在安装环境而非仓库源码。针对运行中的安装实例，`tools/patch_deeptutor_embed.py --site-packages .venv\Lib\site-packages --status` 两个副本均 `patched=True`，大小 31856 字节，保留原始备份；最终发布产物 sdist `deeptutor_bilibili_subtitles-0.7.5.tar.gz` **118,896 字节**，SHA-256 `aa07fe963d550bdf6b0325516b3b5f218c7c6128d9aff830ef5907a614132e12`。
+- **未冒称完成的验收**：在默认 Edge 的普通登录窗口里，Windows 焦点限制使后台模拟输入未能可靠发送消息；改用独立认证的 Headless Edge 后，React 输入框确实收到并发出了“打开字幕操作台”，新会话中出现该用户消息，但 90 秒内没有收到模型回复或渲染工具链接。因此本轮证明到“安装版工具可供调用且返回正确链接”与“用户消息提交成功”，**没有完成真实模型自动选择工具并渲染可点击链接的端到端验收**；模型调用链和前端链路仍需在回答生成后人工点击确认。用户此前确认成功的实时字幕、完整段落选择、恢复原布局均位于 0.7.4 及历史记录，本次未回退或改变其行为。
 
 ## 0.7.4 恢复原布局，字幕开关与下方实时字幕解耦
 

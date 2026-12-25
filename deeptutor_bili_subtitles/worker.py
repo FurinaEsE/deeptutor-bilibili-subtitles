@@ -10,7 +10,7 @@ from typing import Any, Mapping
 
 import segno
 
-from . import PAGE_URL, PLUGIN_ID, TOOL_ID, __version__
+from . import CONSOLE_URL, PAGE_URL, PLUGIN_ID, TOOL_ID, __version__
 from .client import (
     BiliAuthError,
     BiliClient,
@@ -32,6 +32,8 @@ TOOL_DEFINITION: dict[str, Any] = {
         "检查登录状态、退出登录、列出视频分P、下载平台已有的时间轴字幕、把字幕导入 "
         "DeepTutor 沉浸式阅读的原生定时媒体（自建网页播放器 + 可跳转时间轴、实时字幕和弹幕）。"
         "import_source 可把一条视频链接直接处理为已导入的课程，支持导入全部P或只导入链接指定的此P。"
+        "用户说打开字幕操作台/字幕助手，或需要可视化点击登录/导入时，用 open_console 返回本机"
+        "操作台的可点击入口；该动作只返回入口链接，不打开浏览器、不修改登录状态。"
         "只读取已有字幕，不下载视频/音频，"
         "不做语音识别/OCR，不能凭空生成视频没有的字幕。工具只返回状态，绝不返回 Cookie。"
         "典型流程：login_start → 请用户在「B站字幕操作台」扫码 → 用户确认后 login_status → "
@@ -47,7 +49,8 @@ TOOL_DEFINITION: dict[str, Any] = {
                 "logout 退出并清除插件保存的登录会话；list_pages 列出视频分P；"
                 "download_subtitles 下载已有字幕并保存逐句时间轴到插件目录；import_to_library "
                 "把已下载字幕导入 DeepTutor 沉浸式阅读，默认创建/更新原生定时媒体工作区；"
-                "import_source 直接按 scope 下载并导入视频链接。"
+                "import_source 直接按 scope 下载并导入视频链接；open_console 返回本机 B站字幕操作台"
+                "的可点击入口链接（不需要 source）。"
             ),
             "required": True,
             "enum": [
@@ -58,6 +61,7 @@ TOOL_DEFINITION: dict[str, Any] = {
                 "download_subtitles",
                 "import_to_library",
                 "import_source",
+                "open_console",
             ],
         },
         {
@@ -748,6 +752,22 @@ class SubtitlesPlugin:
         )
 
     # ------------------------------------------------------------------- dispatch
+    def open_console(self) -> dict[str, Any]:
+        """Return a clickable entry to the loopback control console.
+
+        Chat itself stays inside DeepTutor's UI. This action does not launch
+        another process or open a browser: the user follows the returned
+        Markdown link, just like any other link in an assistant reply.
+        """
+
+        return _result(
+            True,
+            "点击打开 [▶ B站字幕操作台](" + CONSOLE_URL + ")。"
+            "如果浏览器提示无法连接，请先双击桌面「B站字幕操作台」或运行 DeepTutor 的启动脚本，"
+            "再点这个链接。",
+            {"console_url": CONSOLE_URL, "entry": "local_browser_link"},
+        )
+
     def execute(self, arguments: Mapping[str, Any]) -> dict[str, Any]:
         action = str(arguments.get("action") or "").strip()
         try:
@@ -757,6 +777,8 @@ class SubtitlesPlugin:
                 return self.login_status()
             if action == "logout":
                 return self.logout()
+            if action == "open_console":
+                return self.open_console()
             if action in {"list_pages", "download_subtitles", "import_to_library", "import_source"}:
                 source = str(arguments.get("source") or "").strip()
                 if not source:
