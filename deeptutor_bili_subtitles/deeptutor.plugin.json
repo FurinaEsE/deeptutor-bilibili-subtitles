@@ -2,7 +2,7 @@
   "schema_version": "deeptutor.plugin/v1",
   "id": "io.github.furinaese.bilibili-subtitles",
   "name": "Bilibili Subtitles · 哔哩哔哩字幕助手",
-  "version": "0.7.4",
+  "version": "0.7.7",
   "description_i18n": {
     "en": "Sign in to Bilibili by QR, import a video link and choose all parts or the linked part, then watch with a synchronized self-hosted video player, timed subtitles and configurable danmaku inside DeepTutor.",
     "zh": "扫码登录哔哩哔哩，选择导入全部P或链接指定的分P，在 DeepTutor 内用自建播放器同步观看视频、实时字幕和可配置弹幕，并就当前内容向伴读提问。"

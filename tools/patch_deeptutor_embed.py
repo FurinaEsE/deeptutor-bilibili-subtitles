@@ -34,6 +34,8 @@ import shutil
 STOCK_PREFIX = b"function $({source:e,startSeconds:t,duration:r,title:n,onController:l,onTime:i,onError:o})"
 STOCK_END = b"var z=r(70165);"
 BRIDGE_MARKER = b'var CHANNEL="deeptutor-bilibili-embed",ORIGIN="http://127.0.0.1:8768";'
+READING_MARKER = b"window.__dtMaterialTitleFold"
+READING_TOGGLE_MARKER = b"material-title-toggle"
 BILIBILI_WRAPPER_OLD = (
     b'"bilibili"===e.source_kind&&ee?(0,a.jsx)("div",{className:`relative aspect-video w-full overflow-hidden '
     b'bg-black shadow-[0_18px_50px_rgba(0,0,0,.18)] ${eb?"mx-auto max-h-[calc(100vh-136px)] max-w-full rounded-lg":"rounded-2xl"}`,children:(0,a.jsx)($,{source:ee,'
@@ -106,6 +108,30 @@ def patch_bytes(source: bytes, bridge: bytes) -> bytes:
     return source
 
 
+def find_reading_chunk(web_root: Path) -> Path:
+    """Find the compiled reader chunk in a stock or already-enhanced install."""
+    chunks = web_root / ".next" / "static" / "chunks"
+    candidates = [path for path in chunks.glob("7764-*.js") if b"dt-crumb-rows" in path.read_bytes()]
+    if not candidates:
+        raise SystemExit("找不到 DeepTutor 资料选择器 chunk；这个版本尚未适配。")
+    enhanced = [p for p in candidates if READING_MARKER in p.read_bytes() and READING_TOGGLE_MARKER in p.read_bytes()]
+    if len(enhanced) == 1:
+        return enhanced[0]
+    stock = [p for p in candidates if READING_MARKER not in p.read_bytes()]
+    if len(stock) == 1:
+        return stock[0]
+    raise SystemExit("无法唯一确定 DeepTutor 资料选择器 chunk；未修改任何文件。")
+
+
+def patch_reading_bytes(source: bytes, reader_ui: bytes) -> bytes:
+    """Append the self-contained material-title enhancement to the reader chunk."""
+    if READING_MARKER in source:
+        return source
+    if b"dt-crumb-rows" not in source:
+        raise ValueError("找不到资料选择器菜单（无法折叠长资料名）")
+    return source.rstrip() + b"\n/* deeptutor-reading-ui-fold-v1 */\n" + reader_ui.rstrip() + b"\n"
+
+
 def cache_bust_patched_bundle(root: Path, chunk: Path) -> None:
     """Give the patched module and its webpack runtime new content-addressed names.
 
@@ -171,6 +197,51 @@ def cache_bust_patched_bundle(root: Path, chunk: Path) -> None:
             path.write_bytes(updated)
 
 
+def cache_bust_reading_bundle(root: Path, chunk: Path) -> None:
+    """Content-address the enhanced 7764 reader chunk and its webpack runtime."""
+    next_dir = root / ".next"
+    chunks = next_dir / "static" / "chunks"
+    if not chunks.is_dir():
+        return
+    parts = chunk.name.split(".")
+    if len(parts) != 2 or parts[0] != "7764":
+        return
+    patched = chunk.read_bytes()
+    new_hash = hashlib.sha256(patched).hexdigest()
+    # The build already uses a content hash. For an idempotent apply this is
+    # normally the same name that find_reading_chunk returned.
+    new_chunk = chunk.with_name(f"7764-{new_hash[:16]}.js")
+    if new_chunk != chunk:
+        new_chunk.write_bytes(patched)
+    replacements: dict[bytes, bytes] = {chunk.name.encode(): new_chunk.name.encode()}
+    if new_chunk != chunk:
+        for runtime in chunks.glob("webpack-*.js"):
+            data = runtime.read_bytes()
+            if chunk.name.encode() not in data:
+                continue
+            new_data = data.replace(chunk.name.encode(), new_chunk.name.encode())
+            new_runtime_name = f"webpack-{hashlib.sha256(new_data).hexdigest()[:16]}.js"
+            target = chunks / new_runtime_name
+            if new_data != data or not target.exists() or target.read_bytes() != new_data:
+                target.write_bytes(new_data)
+            replacements[runtime.name.encode()] = new_runtime_name.encode()
+    generated = {new_chunk, *(chunks / value.decode() for value in replacements.values())}
+    for path in next_dir.rglob("*"):
+        if not path.is_file() or path in generated or path.parent == chunks and path.name.startswith("7764-"):
+            continue
+        try:
+            if path.stat().st_size > 25_000_000:
+                continue
+            data = path.read_bytes()
+        except OSError:
+            continue
+        updated = data
+        for old, new in replacements.items():
+            updated = updated.replace(old, new)
+        if updated != data:
+            path.write_bytes(updated)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--site-packages", type=Path, required=True)
@@ -198,10 +269,21 @@ def main() -> int:
     for root in roots:
         chunk = find_chunk(root)
         targets.append((chunk, backup_path(chunk, backup_dir)))
+    reading_targets: list[tuple[Path, Path]] = []
+    for root in roots:
+        try:
+            chunk = find_reading_chunk(root)
+        except SystemExit:
+            continue
+        digest = hashlib.sha256(str(chunk.resolve()).encode("utf-8")).hexdigest()[:16]
+        reading_targets.append((chunk, backup_dir / f"deeptutor-web-reader-{digest}.orig"))
     if args.status:
         for chunk, backup in targets:
             current = chunk.read_bytes()
             print(f"chunk={chunk}\npatched={BRIDGE_MARKER in current}\nbytes={len(current)}\nbackup={backup} exists={backup.is_file()}")
+        for chunk, backup in reading_targets:
+            current = chunk.read_bytes()
+            print(f"reading_chunk={chunk}\nreadingPatched={READING_MARKER in current}\nbytes={len(current)}\nbackup={backup} exists={backup.is_file()}")
         return 0
     if args.restore:
         for chunk, backup in targets:
@@ -210,6 +292,10 @@ def main() -> int:
         for chunk, backup in targets:
             shutil.copyfile(backup, chunk)
             print(f"已还原 DeepTutor 原生前端适配器：{chunk}")
+        for chunk, backup in reading_targets:
+            if backup.is_file():
+                shutil.copyfile(backup, chunk)
+                print(f"已还原 DeepTutor 原生资料选择器：{chunk}")
         return 0
     bridge_path = Path(__file__).with_name("embed_bridge.js")
     bridge = bridge_path.read_bytes().rstrip() + b"\n"
@@ -235,6 +321,25 @@ def main() -> int:
         print(f"已为 DeepTutor 接入内嵌 B站播放器适配器：{chunk}（{len(current)} → {len(updated)} 字节）")
     for root, (chunk, _backup) in zip(roots, targets):
         cache_bust_patched_bundle(root, chunk)
+    reader_ui_path = Path(__file__).with_name("reading_ui.js")
+    reader_ui = reader_ui_path.read_bytes().rstrip() + b"\n"
+    refreshed_reading: list[tuple[Path, Path]] = []
+    for root, (chunk, backup) in zip(roots, reading_targets):
+        current = chunk.read_bytes()
+        original = backup.read_bytes() if backup.is_file() else current
+        try:
+            updated = patch_reading_bytes(original, reader_ui)
+        except ValueError as exc:
+            raise SystemExit(f"{exc}；停止修改。") from exc
+        if updated != current:
+            if not backup.is_file():
+                backup.parent.mkdir(parents=True, exist_ok=True)
+                backup.write_bytes(current)
+            chunk.write_bytes(updated)
+            print(f"已为 DeepTutor 增加资料名展开/收起：{chunk}（{len(current)} → {len(updated)} 字节）")
+        refreshed_reading.append((root, chunk))
+    for root, chunk in refreshed_reading:
+        cache_bust_reading_bundle(root, chunk)
     return 0
 
 

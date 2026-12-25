@@ -305,8 +305,8 @@ class EmbedPanelTests(unittest.TestCase):
         self.assertIn('id="video"', page)
         self.assertIn('id="subtitle"', page)
         self.assertIn('id="danmaku"', page)
-        self.assertIn('src="/embed/danmaku-policy.js?v=0.7.4"', page)
-        self.assertIn('src="/embed/player.js?v=0.7.4"', page)
+        self.assertIn('src="/embed/danmaku-policy.js?v=0.7.4-ui3"', page)
+        self.assertIn('src="/embed/player.js?v=0.7.4-ui3"', page)
         self.assertNotIn('id="title"', page)
         self.assertNotIn('class="topbar"', page)
         self.assertNotIn('shade-top', page)
@@ -393,6 +393,16 @@ class EmbedPanelTests(unittest.TestCase):
         self.assertIn('transform: translateY(10px);', styles)
         self.assertIn('.player.controls-hidden .shade-bottom { opacity: 0; }', styles)
         self.assertIn('transition: opacity .2s ease, transform .2s ease;', styles)
+
+    def test_invideo_caption_is_bottom_anchored_and_controls_reserve_space_for_it(self) -> None:
+        script = self.controller.request("GET", "/embed/player.js")[2].decode("utf-8")
+        styles = self.controller.request("GET", "/embed/player.css")[2].decode("utf-8")
+        self.assertIn("function updateSubtitleInset()", script)
+        self.assertIn('player.style.setProperty("--subtitle-height", height + "px")', script)
+        self.assertIn("window.addEventListener(\"resize\", updateSubtitleInset);", script)
+        self.assertIn("bottom: 0;", styles)
+        self.assertIn("bottom: var(--subtitle-height, 0px);", styles)
+        self.assertIn("bottom: calc(84px + var(--subtitle-height, 0px));", styles)
 
     def test_third_party_notices_name_sources_and_licenses(self) -> None:
         repository = Path(__file__).resolve().parents[1]

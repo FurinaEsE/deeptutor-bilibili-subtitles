@@ -106,7 +106,7 @@ button, select, input { font: inherit; }
   z-index: 3;
   top: 0;
   right: 0;
-  bottom: 84px;
+  bottom: calc(84px + var(--subtitle-height, 0px));
   left: 0;
   overflow: hidden;
   pointer-events: none;
@@ -142,7 +142,7 @@ button, select, input { font: inherit; }
   position: absolute;
   z-index: 6;
   right: 7%;
-  bottom: 82px;
+  bottom: 0;
   left: 7%;
   width: fit-content;
   max-width: 86%;
@@ -170,7 +170,7 @@ button, select, input { font: inherit; }
   position: absolute;
   z-index: 8;
   right: 0;
-  bottom: 0;
+  bottom: var(--subtitle-height, 0px);
   left: 0;
   padding: 0 10px 7px;
   background: linear-gradient(to top, rgba(0, 0, 0, .80), rgba(0, 0, 0, .38) 66%, rgba(0, 0, 0, 0));
@@ -289,7 +289,7 @@ button, select, input { font: inherit; }
   position: absolute;
   z-index: 14;
   right: 10px;
-  bottom: 46px;
+  bottom: calc(46px + var(--subtitle-height, 0px));
   width: min(360px, calc(100% - 20px));
   max-height: calc(100% - 58px);
   overflow: hidden;
@@ -420,15 +420,15 @@ button, select, input { font: inherit; }
   .controls-row { gap: 2px; }
   .control { padding: 0 3px; }
   .speed { font-size: 10px; }
-  .danmaku-settings { right: 5px; bottom: 42px; width: calc(100% - 10px); }
+  .danmaku-settings { right: 5px; bottom: calc(42px + var(--subtitle-height, 0px)); width: calc(100% - 10px); }
 }
 
 @media (max-height: 260px) {
-  .danmaku-layer { bottom: 70px; }
-  .subtitle { bottom: 68px; font-size: 14px; }
+  .danmaku-layer { bottom: calc(70px + var(--subtitle-height, 0px)); }
+  .subtitle { bottom: 0; font-size: 14px; }
   .controls-row { height: 25px; }
   .control { height: 22px; }
-  .danmaku-settings { bottom: 35px; max-height: calc(100% - 40px); }
+  .danmaku-settings { bottom: calc(35px + var(--subtitle-height, 0px)); max-height: calc(100% - 40px); }
   .settings-scroll { max-height: calc(100vh - 84px); }
 }
 

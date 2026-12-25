@@ -234,10 +234,16 @@
   }
 
   // ------------------------------------------------------------------ subtitles
+  function updateSubtitleInset() {
+    var height = subtitleEl.hidden ? 0 : Math.ceil(subtitleEl.getBoundingClientRect().height);
+    player.style.setProperty("--subtitle-height", height + "px");
+  }
+
   function syncSubtitle(now) {
     if (!subtitles.length) {
       if (!subtitleEl.hidden) subtitleEl.hidden = true;
       displayedSubtitle = null;
+      updateSubtitleInset();
       return;
     }
     var low = 0;
@@ -262,12 +268,12 @@
         subtitleEl.textContent = String(found.text || "");
         displayedSubtitle = found;
       }
-      // Toggling off hides only this in-video overlay. The state message below
-      // still carries the sentence for DeepTutor's live-caption card.
       subtitleEl.hidden = !subtitlesVisible;
+      updateSubtitleInset();
     } else {
       subtitleEl.hidden = true;
       displayedSubtitle = null;
+      updateSubtitleInset();
     }
   }
 
@@ -697,6 +703,7 @@
   });
 
   window.addEventListener("resize", applyDanmakuSettings);
+  window.addEventListener("resize", updateSubtitleInset);
   player.addEventListener("pointermove", onControlsActivity, { passive: true });
   player.addEventListener("pointerenter", onControlsActivity, { passive: true });
   player.addEventListener("pointerdown", onControlsActivity, { passive: true });
