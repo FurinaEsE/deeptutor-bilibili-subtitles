@@ -1,9 +1,9 @@
-"""Local, clickable control panel for the Bilibili subtitle plugin.
+"""Local, clickable Bilibili sign-in and course-import console.
 
-The DeepTutor plugin frontend is deliberately served in a sandbox without
-network or form permissions. This module therefore provides a companion UI on
-loopback only. It reuses the same worker actions as the conversational tool;
-it does not duplicate login, download, or import logic.
+The standalone console intentionally does only two jobs: sign in/out of
+Bilibili and import a video URL (all parts or just the selected part). It also
+serves the self-hosted playback page used inside DeepTutor. It binds to
+loopback only and reuses the plugin worker; no video file is saved.
 
 Run it with the plugin's managed Python::
 
@@ -35,6 +35,8 @@ from urllib.parse import parse_qs, quote, unquote, urlsplit
 import webbrowser
 
 from . import __version__
+from .client import BiliError
+from .embed import EmbedService
 from .worker import SubtitlesPlugin
 
 
@@ -44,6 +46,11 @@ SHORTCUT_NAME = "B站字幕操作台.lnk"
 _ASSETS = {
     "/assets/panel.css": ("panel.css", "text/css; charset=utf-8"),
     "/assets/panel.js": ("panel.js", "text/javascript; charset=utf-8"),
+}
+_EMBED_ASSETS = {
+    "/embed/danmaku-policy.js": ("danmaku-policy.js", "text/javascript; charset=utf-8"),
+    "/embed/player.css": ("player.css", "text/css; charset=utf-8"),
+    "/embed/player.js": ("player.js", "text/javascript; charset=utf-8"),
 }
 _CSP = (
     "default-src 'self'; script-src 'self'; style-src 'self'; "
@@ -82,8 +89,9 @@ class PanelController:
         version: str = __version__,
         deep_tutor_url: str = "http://localhost:3782",
         assets_dir: Path | str | None = None,
+        embed_service: EmbedService | None = None,
+        embed_assets_dir: Path | str | None = None,
         now: Callable[[], float] = time.time,
-        max_batch_passes: int = 30,
     ) -> None:
         self.plugin = plugin or SubtitlesPlugin()
         self.token = token or secrets.token_urlsafe(32)
@@ -91,8 +99,11 @@ class PanelController:
         self.version = str(version)
         self.deep_tutor_url = deep_tutor_url.rstrip("/")
         self.assets_dir = Path(assets_dir) if assets_dir else Path(__file__).resolve().parent / "panel_assets"
+        self.embed_assets_dir = (
+            Path(embed_assets_dir) if embed_assets_dir else Path(__file__).resolve().parent / "embed_assets"
+        )
+        self.embed_service = embed_service or EmbedService(self.plugin.store)
         self.now = now
-        self.max_batch_passes = max(1, int(max_batch_passes))
         self._lock = threading.Lock()
         self._origins = {
             f"http://127.0.0.1:{self.port}",
@@ -137,55 +148,6 @@ class PanelController:
         return self._run(lambda: self.plugin.execute(arguments))
 
     # ------------------------------------------------------------ safe state API
-    def _downloads(self) -> list[dict[str, Any]]:
-        store = self.plugin.store
-        root = store.data_dir / "subtitles"
-        if not root.is_dir():
-            return []
-        rows: list[dict[str, Any]] = []
-        for directory in root.iterdir():
-            if not directory.is_dir():
-                continue
-            bvid = directory.name
-            aggregate = store.load_download(bvid)
-            if not isinstance(aggregate, Mapping):
-                continue
-            raw_pages = aggregate.get("pages")
-            pages: list[dict[str, Any]] = []
-            if isinstance(raw_pages, Mapping):
-                for key, item in raw_pages.items():
-                    if not isinstance(item, Mapping):
-                        continue
-                    try:
-                        page_number = int(item.get("page") or key)
-                    except (TypeError, ValueError):
-                        continue
-                    pages.append(
-                        {
-                            "page": page_number,
-                            "title": str(item.get("title") or ""),
-                            "cue_count": int(item.get("cue_count") or 0),
-                        }
-                    )
-            pages.sort(key=lambda item: item["page"])
-            try:
-                updated = directory.stat().st_mtime
-            except OSError:
-                updated = 0.0
-            rows.append(
-                {
-                    "bvid": str(aggregate.get("bvid") or bvid),
-                    "title": str(aggregate.get("title") or bvid),
-                    "owner": str(aggregate.get("owner") or ""),
-                    "total_pages": int(aggregate.get("total_pages") or len(pages)),
-                    "saved_pages": len(pages),
-                    "has_native_timeline": store.cues_path(bvid).is_file(),
-                    "pages": pages,
-                    "updated_epoch": updated,
-                }
-            )
-        return sorted(rows, key=lambda row: row["updated_epoch"], reverse=True)
-
     def state_payload(self) -> dict[str, Any]:
         store = self.plugin.store
         pending = store.load_pending()
@@ -205,88 +167,10 @@ class PanelController:
             "login_expires_in_seconds": max(0, round(expires - self.now(), 1))
             if isinstance(pending, Mapping)
             else 0,
-            "downloads": self._downloads(),
             "deep_tutor_url": self.deep_tutor_url,
             "panel_url": f"http://127.0.0.1:{self.port}/",
             "busy": self._lock.locked(),
         }
-
-    # ----------------------------------------------------------- download batching
-    def _download_from_payload(self, payload: Mapping[str, Any]) -> dict[str, Any]:
-        source = str(payload.get("source") or "").strip()
-        pages = str(payload.get("pages") or "").strip()
-        force = payload.get("force") is True
-        if not source:
-            return {"success": False, "content": "请先输入 BV 号或 B 站视频链接。", "metadata": {"error_code": "INVALID_INPUT"}}
-        newly: list[int] = []
-        skipped: list[int] = []
-        failed: list[dict[str, Any]] = []
-        pending: list[int] = []
-        passes = 0
-        last: Mapping[str, Any] = {}
-        next_pages = pages
-        next_force = force
-        while passes < self.max_batch_passes:
-            result = self._public_result(
-                self.plugin.execute(
-                    {
-                        "action": "download_subtitles",
-                        "source": source,
-                        "pages": next_pages,
-                        "force": next_force,
-                    }
-                )
-            )
-            passes += 1
-            last = result
-            md = result.get("metadata") or {}
-            if not result.get("success"):
-                combined = dict(md)
-                combined.update(
-                    {
-                        "newly_downloaded": newly,
-                        "already_saved": skipped,
-                        "failed": failed + list(md.get("failed") or []),
-                        "pending_pages": pending,
-                        "passes": passes,
-                    }
-                )
-                prefix = "已保存部分分P，但后续下载中断：\n" if newly or skipped else ""
-                return {
-                    "success": False,
-                    "content": prefix + str(result.get("content") or ""),
-                    "metadata": combined,
-                }
-            newly.extend(int(value) for value in md.get("newly_downloaded") or [])
-            skipped.extend(int(value) for value in md.get("already_saved") or [])
-            failed.extend(item for item in md.get("failed") or [] if isinstance(item, Mapping))
-            pending = [int(value) for value in md.get("pending_pages") or []]
-            if not pending:
-                break
-            if not md.get("newly_downloaded") and not md.get("already_saved"):
-                break
-            next_pages = ",".join(str(value) for value in pending)
-            next_force = False
-        combined = dict(last.get("metadata") or {})
-        combined.update(
-            {
-                "newly_downloaded": newly,
-                "already_saved": skipped,
-                "failed": failed,
-                "pending_pages": pending,
-                "passes": passes,
-            }
-        )
-        success = bool(newly or skipped) and not pending
-        content = str(last.get("content") or "")
-        if passes > 1:
-            content = f"已自动分批处理 {passes} 轮，共新保存 {len(newly)} 个分P、复用 {len(skipped)} 个已保存分P。\n" + content
-        if pending:
-            if passes >= self.max_batch_passes:
-                content += "\n自动化分批达到上限，仍有待处理分P；请再次点击下载继续。"
-            else:
-                content += "\n本轮没有取得新字幕，仍有待处理分P；请查看失败原因，或稍后再次点击下载继续。"
-        return {"success": success, "content": content, "metadata": combined}
 
     # -------------------------------------------------------------- HTTP routing
     def request(
@@ -307,6 +191,12 @@ class PanelController:
                 return self._render_index()
             if path in _ASSETS:
                 return self._asset(path)
+            if path == "/embed":
+                return self._render_embed_shell()
+            if path in _EMBED_ASSETS:
+                return self._embed_asset(path)
+            if path == "/api/embed/player":
+                return self._embed_player(query)
             if path == "/api/state":
                 return _js(self.state_payload())
             if path == "/api/login/qr.svg":
@@ -340,32 +230,18 @@ class PanelController:
                 return self._execute({"action": "login_status"})
             if path == "/api/logout":
                 return self._execute({"action": "logout"})
-        if path == "/api/pages":
-            source = str(payload.get("source") or "").strip()
-            if not source:
-                return _error("请先输入 BV 号或 B 站视频链接。", 400, "INVALID_INPUT")
-            return self._execute({"action": "list_pages", "source": source})
-        if path == "/api/download":
-            if not self._lock.acquire(blocking=False):
-                return self._busy()
-            try:
-                result = self._download_from_payload(payload)
-                return _js({"ok": True, **result})
-            except Exception as exc:
-                return _error(f"下载操作失败（{type(exc).__name__}）。请刷新后重试。", 500, "PANEL_ACTION_FAILED")
-            finally:
-                self._lock.release()
         if path == "/api/import":
             source = str(payload.get("source") or "").strip()
             if not source:
                 return _error("请先输入 BV 号或 B 站视频链接。", 400, "INVALID_INPUT")
-            mode = str(payload.get("mode") or "native")
+            scope = str(payload.get("scope") or "").strip().lower()
+            if scope not in {"all", "current"}:
+                return _error("请选择：导入全部P，还是只导入此P。", 400, "SCOPE_REQUIRED")
             status, ctype, data, extra = self._execute(
                 {
-                    "action": "import_to_library",
+                    "action": "import_source",
                     "source": source,
-                    "pages": str(payload.get("pages") or ""),
-                    "mode": mode,
+                    "scope": scope,
                 }
             )
             if status == 200:
@@ -381,16 +257,6 @@ class PanelController:
                 except (UnicodeDecodeError, json.JSONDecodeError, AttributeError):
                     pass
             return status, ctype, data, extra
-        if path == "/api/bilisail/open":
-            return self._execute({"action": "bilisail_open"})
-        if path == "/api/bilisail/current":
-            return self._execute(
-                {"action": "bilisail_current", "source": str(payload.get("source") or "").strip()}
-            )
-        if path == "/api/shutdown":
-            # Kept intentionally absent: the shortcut/system manages lifetime;
-            # no browser request should be able to stop a background helper.
-            return _error("操作台由桌面快捷方式管理，不需要从网页关闭。", 404, "NOT_FOUND")
         return _error("接口不存在。", 404, "NOT_FOUND")
 
     def _render_index(self) -> tuple[int, str, bytes, dict[str, str]]:
@@ -413,6 +279,72 @@ class PanelController:
         except OSError:
             return _error("操作台资源文件缺失，请重新安装插件。", 500, "PANEL_ASSET_MISSING")
         return 200, content_type, data, {}
+
+    # -------------------------------------------------------- embedded player
+    def _render_embed_shell(self) -> tuple[int, str, bytes, dict[str, str]]:
+        # The query string is deliberately read by the child page's own script.
+        # The shell therefore contains no server interpolated user input.
+        try:
+            page = (self.embed_assets_dir / "index.html").read_bytes()
+        except OSError:
+            return _error("内嵌播放器资源文件缺失，请重新安装插件。", 500, "EMBED_ASSET_MISSING")
+        return 200, "text/html; charset=utf-8", page, {}
+
+    def _embed_asset(self, path: str) -> tuple[int, str, bytes, dict[str, str]]:
+        name, content_type = _EMBED_ASSETS[path]
+        try:
+            data = (self.embed_assets_dir / name).read_bytes()
+        except OSError:
+            return _error("内嵌播放器资源文件缺失，请重新安装插件。", 500, "EMBED_ASSET_MISSING")
+        return 200, content_type, data, {}
+
+    def _embed_player(self, query: Mapping[str, list[str]]) -> tuple[int, str, bytes, dict[str, str]]:
+        bvid = str((query.get("bvid") or [""])[0]).strip()
+        raw_page = str((query.get("p") or ["1"])[0]).strip() or "1"
+        if not bvid:
+            return _js({"ok": False, "code": "INVALID_INPUT", "error": "缺少视频 BV 号。"}, 400)
+        if not raw_page.isdigit():
+            return _js({"ok": False, "code": "INVALID_INPUT", "error": "分P编号必须是正整数。"}, 400)
+        try:
+            payload = self.embed_service.payload(bvid, int(raw_page))
+        except BiliError as exc:
+            ready_errors = {"SUBTITLES_NOT_READY", "PAGE_NOT_READY"}
+            status = 400 if exc.code == "INVALID_INPUT" else 404 if exc.code in ready_errors else 502
+            return _js({"ok": False, "code": exc.code, "error": exc.message}, status)
+        except Exception:
+            return _js(
+                {"ok": False, "code": "EMBED_PLAYER_FAILED", "error": "加载视频流或弹幕时发生错误，请稍后重试。"},
+                502,
+            )
+        return _js(payload)
+
+    def _frame_ancestors(self) -> str:
+        target = urlsplit(self.deep_tutor_url)
+        scheme = target.scheme or "http"
+        port = target.port or (443 if scheme == "https" else 80)
+        origins = [f"{scheme}://localhost:{port}", f"{scheme}://127.0.0.1:{port}"]
+        return " ".join(dict.fromkeys(["'self'", *origins]))
+
+    def embed_security_headers(self) -> dict[str, str]:
+        """CSP for the media page: only DeepTutor and this loopback host."""
+
+        media = (
+            "https://*.bilivideo.com https://*.bilivideo.cn https://*.hdslb.com "
+            "https://*.akamaized.net https://*.bilibili.com blob:"
+        )
+        csp = (
+            "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+            "img-src 'self' data:; font-src 'self'; connect-src 'self'; "
+            f"media-src {media}; object-src 'none'; base-uri 'none'; form-action 'none'; "
+            f"frame-ancestors {self._frame_ancestors()}"
+        )
+        return {
+            "Content-Security-Policy": csp,
+            "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff",
+            "Referrer-Policy": "no-referrer",
+            "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+        }
 
     @staticmethod
     def security_headers() -> dict[str, str]:
@@ -470,7 +402,10 @@ class PanelRequestHandler(BaseHTTPRequestHandler):
         self.send_response(status)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(data)))
-        for key, value in self.server.controller.security_headers().items():
+        controller = self.server.controller
+        is_embed = urlsplit(self.path).path == "/embed"
+        headers = controller.embed_security_headers() if is_embed else controller.security_headers()
+        for key, value in headers.items():
             self.send_header(key, value)
         for key, value in extra.items():
             self.send_header(key, value)
@@ -505,7 +440,7 @@ def _panel_already_running(port: int) -> bool:
 
         with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/state", timeout=1.5) as response:
             payload = json.loads(response.read().decode("utf-8"))
-        return isinstance(payload, dict) and payload.get("ok") is True and "downloads" in payload
+        return isinstance(payload, dict) and payload.get("ok") is True and "version" in payload and "logged_in" in payload
     except Exception:
         return False
 
@@ -548,7 +483,7 @@ def install_windows_shortcuts(*, port: int = DEFAULT_PORT, python_executable: st
     flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
     for shortcut, args in specs:
         shortcut.parent.mkdir(parents=True, exist_ok=True)
-        description = "在本机打开 B站字幕操作台：扫码登录、下载字幕、导入 DeepTutor 原生课程、联动 BiliSail。"
+        description = "在本机打开 B站字幕操作台：登录或退出B站账号，粘贴视频链接导入 DeepTutor 伴读。"
         command = (
             "$ErrorActionPreference='Stop';"
             "$w=New-Object -ComObject WScript.Shell;"
@@ -573,7 +508,7 @@ def install_windows_shortcuts(*, port: int = DEFAULT_PORT, python_executable: st
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="本地可点击的 B站字幕操作台（仅监听 127.0.0.1）")
+    parser = argparse.ArgumentParser(description="本地 B站字幕操作台：登录/退出账号与视频链接导入（仅监听 127.0.0.1）")
     parser.add_argument("--port", type=int, default=int(os.environ.get("BILI_SUBTITLES_PANEL_PORT") or DEFAULT_PORT))
     parser.add_argument("--no-browser", action="store_true", help="启动服务但不要自动打开浏览器")
     parser.add_argument("--install-shortcut", action="store_true", help="创建桌面、开始菜单与静默启动快捷方式后退出")

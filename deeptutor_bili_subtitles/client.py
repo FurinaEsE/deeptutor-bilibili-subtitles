@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from http.cookies import SimpleCookie
+import gzip
 import json
 import re
 import socket
@@ -17,6 +18,8 @@ from typing import Any
 from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qs, urlencode, urlsplit
 from urllib.request import Request, urlopen
+import xml.etree.ElementTree as ET
+import zlib
 
 
 USER_AGENT = (
@@ -412,6 +415,140 @@ class BiliClient:
         cues.sort(key=lambda cue: (cue["from"], cue["to"]))
         return cues
 
+    # ------------------------------------------------- embedded playback
+    def playurl(self, bvid: str, cid: int, *, cookies: Mapping[str, str] | None = None) -> dict[str, Any]:
+        """Return Bilibili's own progressive video stream for a cached page.
+
+        The caller must keep the signed CDN URLs out of logs and persistent
+        output.  They are short-lived playback capabilities, not stable links.
+        """
+
+        if not isinstance(bvid, str) or not _BV_RE.fullmatch(bvid):
+            raise BiliError("INVALID_INPUT", "视频BV号格式不正确。")
+        try:
+            numeric_cid = int(cid)
+        except (TypeError, ValueError) as exc:
+            raise BiliError("INVALID_INPUT", "分P的 cid 格式不正确。") from exc
+        if numeric_cid <= 0:
+            raise BiliError("INVALID_INPUT", "分P的 cid 必须大于零。")
+        query = urlencode(
+            {
+                "bvid": bvid,
+                "cid": str(numeric_cid),
+                "qn": "64",
+                "fnval": "1",
+                "fnver": "0",
+                "fourk": "1",
+                "otype": "json",
+                "platform": "html5",
+                "high_quality": "1",
+            }
+        )
+        payload, _, _ = self._get_json(
+            f"{API_BASE}/x/player/playurl?{query}",
+            cookies=cookies,
+            context="视频播放地址",
+            timeout=max(self.timeout, 30.0),
+        )
+        data = _data(payload, "视频播放地址")
+        raw_durl = data.get("durl")
+        if not isinstance(raw_durl, list):
+            raise BiliError("NO_STREAM", "哔哩哔哩没有返回可播放的视频流。")
+        segments: list[dict[str, Any]] = []
+        for raw in raw_durl:
+            if not isinstance(raw, Mapping):
+                continue
+            raw_url = str(raw.get("url") or "").strip()
+            if not raw_url:
+                continue
+            try:
+                url = _safe_media_url(raw_url)
+            except BiliError:
+                continue
+            backups: list[str] = []
+            raw_backups = raw.get("backup_url")
+            if isinstance(raw_backups, list):
+                for candidate in raw_backups:
+                    try:
+                        backups.append(_safe_media_url(str(candidate or "")))
+                    except BiliError:
+                        continue
+            try:
+                size = max(0, int(raw.get("size") or 0))
+                length = max(0, int(raw.get("length") or 0))
+                order = max(1, int(raw.get("order") or len(segments) + 1))
+            except (TypeError, ValueError):
+                size, length, order = 0, 0, len(segments) + 1
+            segments.append(
+                {
+                    "url": url,
+                    "backup_urls": backups,
+                    "size": size,
+                    "length_ms": length,
+                    "order": order,
+                }
+            )
+        segments.sort(key=lambda item: item["order"])
+        if not segments:
+            raise BiliError("NO_STREAM", "哔哩哔哩没有返回受信任域名的视频流。")
+        try:
+            quality = int(data.get("quality") or data.get("qn") or 0)
+            timelength = max(0, int(data.get("timelength") or 0))
+        except (TypeError, ValueError):
+            quality, timelength = 0, 0
+        quality_label = ""
+        raw_qualities = data.get("accept_quality")
+        raw_descriptions = data.get("accept_description")
+        if isinstance(raw_qualities, list) and isinstance(raw_descriptions, list):
+            for item_quality, item_description in zip(raw_qualities, raw_descriptions):
+                try:
+                    if int(item_quality) == quality:
+                        quality_label = str(item_description or "").strip()
+                        break
+                except (TypeError, ValueError):
+                    continue
+        return {
+            "quality": quality,
+            "quality_label": quality_label,
+            "format": str(data.get("format") or "").strip(),
+            "timelength_ms": timelength,
+            "segments": segments,
+        }
+
+    def danmaku(self, cid: int, *, cookies: Mapping[str, str] | None = None) -> list[dict[str, Any]]:
+        """Fetch the public XML danmaku list for a video part."""
+
+        try:
+            numeric_cid = int(cid)
+        except (TypeError, ValueError) as exc:
+            raise BiliError("INVALID_INPUT", "弹幕对应的 cid 格式不正确。") from exc
+        if numeric_cid <= 0:
+            raise BiliError("INVALID_INPUT", "弹幕对应的 cid 必须大于零。")
+        url = f"{API_BASE}/x/v1/dm/list.so?{urlencode({'oid': str(numeric_cid)})}"
+        headers = {
+            "User-Agent": USER_AGENT,
+            "Referer": BILIBILI_HOME,
+            "Accept": "application/xml, text/xml, */*",
+        }
+        cookie_header = _normalise_cookie_header(cookies)
+        if cookie_header:
+            headers["Cookie"] = cookie_header
+        request = Request(url, headers=headers, method="GET")
+        try:
+            with self._opener(request, timeout=self.timeout) as response:
+                raw = response.read()
+                response_headers = getattr(response, "headers", None)
+                encoding = ""
+                if response_headers is not None and hasattr(response_headers, "get"):
+                    encoding = str(response_headers.get("Content-Encoding") or "").lower()
+        except HTTPError as exc:
+            if exc.code in (412, 429):
+                raise BiliError("RATE_LIMITED", "哔哩哔哩暂时限制了弹幕访问，请稍后再试。") from exc
+            raise BiliError("HTTP_ERROR", f"读取视频弹幕失败（HTTP {exc.code}）。") from exc
+        except (URLError, TimeoutError, socket.timeout, OSError) as exc:
+            raise BiliError("NETWORK_ERROR", f"无法读取视频弹幕：{getattr(exc, 'reason', exc)}") from exc
+        return parse_danmaku_xml(_decode_xml_bytes(raw, encoding))
+
     def resolve_short_link(self, short_url: str) -> str:
         parsed = urlsplit(short_url)
         host = (parsed.hostname or "").lower()
@@ -452,6 +589,93 @@ def _safe_subtitle_url(raw: str) -> str:
     ):
         raise BiliError("INVALID_RESPONSE", "字幕地址不是哔哩哔哩的 HTTPS 媒体域名，已拒绝下载。")
     return value
+
+
+def _safe_media_url(raw: str) -> str:
+    value = str(raw or "").strip()
+    if value.startswith("//"):
+        value = "https:" + value
+    elif value.startswith("http://"):
+        value = "https://" + value[len("http://") :]
+    parsed = urlsplit(value)
+    host = (parsed.hostname or "").lower()
+    suffixes = (
+        "bilivideo.com",
+        "bilivideo.cn",
+        "hdslb.com",
+        "akamaized.net",
+        "bilibili.com",
+        "biliapi.net",
+        "biliapi.com",
+    )
+    if parsed.scheme != "https" or not host or not any(host == item or host.endswith("." + item) for item in suffixes):
+        raise BiliError("INVALID_RESPONSE", "视频流地址不是哔哩哔哩的 HTTPS 媒体域名，已拒绝播放。")
+    return value
+
+
+def _decode_xml_bytes(raw: bytes, encoding: str = "") -> bytes:
+    stripped = raw.lstrip()
+    if stripped.startswith(b"<"):
+        return raw
+    try:
+        if raw.startswith(b"\x1f\x8b") or "gzip" in encoding:
+            return gzip.decompress(raw)
+        if "deflate" in encoding:
+            try:
+                return zlib.decompress(raw, -zlib.MAX_WBITS)
+            except zlib.error:
+                return zlib.decompress(raw)
+    except (OSError, EOFError, zlib.error) as exc:
+        raise BiliError("INVALID_RESPONSE", "读取到的弹幕内容无法解压。") from exc
+    return raw
+
+
+def parse_danmaku_xml(raw: bytes | str) -> list[dict[str, Any]]:
+    """Parse the public Bilibili danmaku XML into compact, inert JSON rows."""
+
+    if isinstance(raw, str):
+        payload = raw.encode("utf-8")
+    else:
+        payload = raw
+    try:
+        root = ET.fromstring(payload)
+    except (ET.ParseError, ValueError) as exc:
+        raise BiliError("INVALID_RESPONSE", "弹幕数据格式无效，无法解析。") from exc
+    rows: list[dict[str, Any]] = []
+    for node in root.iter():
+        if not isinstance(node.tag, str) or node.tag.rsplit("}", 1)[-1] != "d":
+            continue
+        values = str(node.attrib.get("p") or "").split(",")
+        if len(values) < 4:
+            continue
+        try:
+            moment = float(values[0])
+            mode = int(float(values[1]))
+            color_value = int(float(values[3])) & 0xFFFFFF
+        except (TypeError, ValueError, OverflowError):
+            continue
+        if moment != moment or moment < 0 or moment > 10**7 or mode not in {1, 2, 3, 4, 5, 6, 7, 8, 9}:
+            continue
+        text = re.sub(r"\s+", " ", "".join(node.itertext())).strip()
+        if not text:
+            continue
+        row: dict[str, Any] = {
+            "time": round(moment, 3),
+            "mode": mode,
+            "color": f"#{color_value:06x}",
+            "text": text,
+        }
+        # 公开 XML 的 p 属性第 9 项是权重（0–10）。旧格式没有这一项，按
+        # BiliSail 的规则缺省视作 0；只有原始值存在时才写入，保持兼容。
+        if len(values) > 8:
+            try:
+                weight = int(float(values[8]))
+            except (TypeError, ValueError, OverflowError):
+                weight = 0
+            row["weight"] = max(0, min(10, weight))
+        rows.append(row)
+    rows.sort(key=lambda item: item["time"])
+    return rows[:30000]
 
 
 def _language_rank(language: str) -> int:

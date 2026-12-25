@@ -11,14 +11,6 @@ from typing import Any, Mapping
 import segno
 
 from . import PAGE_URL, PLUGIN_ID, TOOL_ID, __version__
-from .bilisail import (
-    BiliSailError,
-    describe_snapshot,
-    find_bilisail_database,
-    launch_bilisail,
-    read_bilisail_progress,
-    snapshot_from_progress,
-)
 from .client import (
     BiliAuthError,
     BiliClient,
@@ -38,15 +30,13 @@ TOOL_DEFINITION: dict[str, Any] = {
         "哔哩哔哩字幕助手。用户提到 B 站/Bilibili 网课、视频字幕、扫码登录或把视频字幕"
         "导入 DeepTutor 伴读时使用。支持：扫码登录（login_start 然后 login_status）、"
         "检查登录状态、退出登录、列出视频分P、下载平台已有的时间轴字幕、把字幕导入 "
-        "DeepTutor 沉浸式阅读的原生定时媒体（B站内嵌播放器+可跳转时间轴）。还支持只读连接 BiliSail "
-        "桌面客户端的本地续播进度：当用户说正在用 BiliSail 看课、问「现在讲到哪里/当前这句是什么意思」时，"
-        "用 bilisail_current 取回最近保存的时间点和逐句字幕上下文。若用户想用 BiliSail 原生播放器观看，"
-        "可先用 bilisail_open 打开已安装的 BiliSail 窗口，再把窗口与 DeepTutor 并排；它不会内嵌播放器，"
-        "也不能通过命令行直接定位某个视频。只读取已有字幕，不下载视频/音频，"
+        "DeepTutor 沉浸式阅读的原生定时媒体（自建网页播放器 + 可跳转时间轴、实时字幕和弹幕）。"
+        "import_source 可把一条视频链接直接处理为已导入的课程，支持导入全部P或只导入链接指定的此P。"
+        "只读取已有字幕，不下载视频/音频，"
         "不做语音识别/OCR，不能凭空生成视频没有的字幕。工具只返回状态，绝不返回 Cookie。"
-        "典型流程：login_start → 请用户在插件页面扫码 → 用户确认后 login_status → "
-        "download_subtitles → import_to_library；用 BiliSail 观看时先 bilisail_open，播放几秒后再调用 "
-        "bilisail_current 获取最近保存的播放位置和对应字幕，并明确这是约5秒一次的落盘检查点。"
+        "典型流程：login_start → 请用户在「B站字幕操作台」扫码 → 用户确认后 login_status → "
+        "用户给出视频链接时可用 import_source 直接导入；如果用户没有说明导入全部P还是此P，"
+        "必须先询问清楚，不能擅自选择。"
     ),
     "parameters": [
         {
@@ -57,8 +47,7 @@ TOOL_DEFINITION: dict[str, Any] = {
                 "logout 退出并清除插件保存的登录会话；list_pages 列出视频分P；"
                 "download_subtitles 下载已有字幕并保存逐句时间轴到插件目录；import_to_library "
                 "把已下载字幕导入 DeepTutor 沉浸式阅读，默认创建/更新原生定时媒体工作区；"
-                "bilisail_current 只读 BiliSail 的本地播放进度，返回对应字幕及上下文，不修改 BiliSail；"
-                "bilisail_open 打开已安装的 BiliSail 原生窗口（若已在运行则只返回进程信息）。"
+                "import_source 直接按 scope 下载并导入视频链接。"
             ),
             "required": True,
             "enum": [
@@ -68,8 +57,7 @@ TOOL_DEFINITION: dict[str, Any] = {
                 "list_pages",
                 "download_subtitles",
                 "import_to_library",
-                "bilisail_current",
-                "bilisail_open",
+                "import_source",
             ],
         },
         {
@@ -78,7 +66,6 @@ TOOL_DEFINITION: dict[str, Any] = {
             "description": (
                 "B站视频的 BV 号（如 BV1xx...）、bilibili.com 视频链接或 b23.tv 短链。"
                 "list_pages、download_subtitles、import_to_library 需要；链接里的 ?p= 可指定起始分P。"
-                "bilisail_current 可省略，省略时读取 BiliSail 最近看的任意视频；提供时只匹配这个视频。"
             ),
             "required": False,
             "default": "",
@@ -94,6 +81,18 @@ TOOL_DEFINITION: dict[str, Any] = {
             "default": "",
         },
         {
+            "name": "scope",
+            "type": "string",
+            "description": (
+                "仅 import_source 使用：all 表示下载并导入这个视频的全部分P；"
+                "current 表示只下载并导入 source 链接指定的分P（没有 ?p= 时是第1P）。"
+                "用户没有明确说全部P还是此P时必须先询问。"
+            ),
+            "required": False,
+            "default": "all",
+            "enum": ["all", "current"],
+        },
+        {
             "name": "force",
             "type": "boolean",
             "description": "仅 download_subtitles 使用：true 时重新下载已保存的分P，默认 false 跳过已有文件。",
@@ -104,7 +103,7 @@ TOOL_DEFINITION: dict[str, Any] = {
             "name": "mode",
             "type": "string",
             "description": (
-                "仅 import_to_library 使用：native（默认）导入原生定时媒体，有 B 站内嵌播放器和时间轴跳转；"
+                "仅 import_to_library 使用：native（默认）导入自建定时媒体播放器模式，有实时字幕、基础弹幕和下方时间轴；"
                 "text 只导入 Markdown 纯文本稿，不提供内嵌播放器，适合兼容旧缓存。"
             ),
             "required": False,
@@ -177,8 +176,8 @@ class SubtitlesPlugin:
         shown = self.store.publish_ui("waiting", qr_svg=svg)
         return _result(
             True,
-            "已生成哔哩哔哩扫码登录二维码。请打开 DeepTutor 的「插件 → 哔哩哔哩字幕助手」"
-            f"页面（{PAGE_URL}）扫码，并在手机哔哩哔哩 App 中确认。"
+            "已生成哔哩哔哩扫码登录二维码。请打开桌面或开始菜单里的「B站字幕操作台」"
+            "（或在本机浏览器打开 http://127.0.0.1:8768/ ），用手机哔哩哔哩 App 扫码并确认。"
             "二维码约 3 分钟内有效。确认后请对我说「已确认」，我再检查登录结果。"
             + ("" if shown else "（扫码页面刷新失败，请重新安装插件后再试。）"),
             {"state": "waiting", "login_page": PAGE_URL, "expires_in_seconds": 180},
@@ -204,7 +203,7 @@ class SubtitlesPlugin:
                 name = cached_account.get("uname", "")
                 return _result(
                     True,
-                    f"已登录哔哩哔哩：{name}。可以直接让我列出分P或下载字幕。",
+                    f"已登录哔哩哔哩：{name}。可以把视频链接发给我，并说明导入全部P还是此P。",
                     {"state": "logged_in", "username": name},
                 )
             return _result(False, "还没有登录哔哩哔哩。请先让我开始扫码登录。", {"state": "logged_out"})
@@ -230,7 +229,7 @@ class SubtitlesPlugin:
             name = account.get("uname") or "哔哩哔哩用户"
             return _result(
                 True,
-                f"登录成功：{name}。现在可以让我列出视频分P，下载已有字幕并导入沉浸式阅读。",
+                f"登录成功：{name}。现在可以在操作台粘贴视频链接并选择全部P或此P导入，也可以直接告诉我链接和范围。",
                 {"state": "logged_in", "username": str(account.get("uname") or "")},
             )
         if state == "scanned":
@@ -247,7 +246,7 @@ class SubtitlesPlugin:
         self.store.publish_ui("waiting", qr_svg=self.store.load_qr_svg())
         return _result(
             True,
-            "二维码尚未扫描。请打开 DeepTutor 的「哔哩哔哩字幕助手」插件页面扫码；"
+            "二维码尚未扫描。请打开桌面「B站字幕操作台」，或在本机浏览器打开 http://127.0.0.1:8768/ 扫码；"
             "确认后让我再次检查登录状态。",
             {"state": "waiting"},
         )
@@ -573,9 +572,9 @@ class SubtitlesPlugin:
                 "「沉浸式阅读」原生定时媒体模式。"
                 f"\n工作区：《{workspace.get('title', '')}》（{workspace.get('workspace_id', '')}），"
                 f"目前工作区共有 {workspace.get('material_count', len(materials))} 份材料。"
-                "\n请打开「沉浸式阅读」进入这个课程工作区：材料使用 B 站内嵌播放器和原生时间轴，"
-                "点击带时间的字幕或大纲可定位到对应播放进度，也可以边播放边记带时间戳的笔记、"
-                "向伴读追问当前片段。"
+                "\n请打开「沉浸式阅读」进入这个课程工作区：材料使用自建内嵌播放器和下方时间轴，"
+                "视频保持干净，实时字幕显示在播放器下方；点击带时间的字幕可定位到对应播放进度，"
+                "也可以边播放边记带时间戳的笔记、向伴读追问当前片段。"
                 "\n伴读读取的是字幕和当前播放时间，不看视频画面；幻灯片、板书和烧在画面里的硬字幕不会被识别。"
             )
         else:
@@ -604,6 +603,150 @@ class SubtitlesPlugin:
             },
         )
 
+    def import_source(
+        self, source: str, scope: str = "all", force: bool = False
+    ) -> dict[str, Any]:
+        """Download any missing subtitles for a source and import the chosen pages."""
+
+        scope = str(scope or "").strip().lower()
+        if scope not in {"all", "current"}:
+            return _result(
+                False,
+                "请选择导入全部P（scope=all）还是只导入此P（scope=current）。",
+                {"error_code": "INVALID_INPUT"},
+            )
+        try:
+            resolved = self._source(source)
+            video = self.client.video(resolved["bvid"])
+            total_pages = len(video["pages"])
+            if total_pages < 1:
+                return _result(False, "这个视频没有可用分P。", {"error_code": "NO_PAGES"})
+            if scope == "current":
+                selected = parse_pages_selector(
+                    str(resolved.get("page") or "1"), total_pages
+                )
+            else:
+                selected = list(range(1, total_pages + 1))
+        except BiliError as exc:
+            return _result(False, exc.message, {"error_code": exc.code})
+
+        bvid = video["bvid"]
+        remaining = [int(number) for number in selected]
+        newly_downloaded: list[int] = []
+        already_saved: list[int] = []
+        failed: list[dict[str, Any]] = []
+        pending: list[int] = list(remaining)
+        attempts = 0
+        last_download: dict[str, Any] | None = None
+        while remaining and attempts < 30:
+            attempts += 1
+            page_text = ",".join(str(number) for number in remaining)
+            downloaded = self.download_subtitles(
+                source,
+                pages=page_text,
+                force=bool(force and attempts == 1),
+            )
+            last_download = downloaded
+            metadata = downloaded.get("metadata") if isinstance(downloaded.get("metadata"), Mapping) else {}
+            error_code = str(metadata.get("error_code") or "")
+            if error_code:
+                return _result(
+                    False,
+                    str(downloaded.get("content") or "下载字幕失败。"),
+                    {
+                        "error_code": error_code,
+                        "bvid": bvid,
+                        "scope": scope,
+                        "requested_pages": selected,
+                    },
+                )
+            new_pages = [int(number) for number in metadata.get("newly_downloaded") or []]
+            saved_pages = [int(number) for number in metadata.get("already_saved") or []]
+            failed_here = [
+                dict(item) for item in metadata.get("failed") or [] if isinstance(item, Mapping)
+            ]
+            pending = [int(number) for number in metadata.get("pending_pages") or []]
+            newly_downloaded.extend(new_pages)
+            already_saved.extend(saved_pages)
+            failed.extend(item for item in failed_here if item not in failed)
+            progressed = bool(new_pages or saved_pages or failed_here)
+            if pending == remaining and not progressed:
+                break
+            remaining = pending
+
+        failed_numbers = {int(item.get("page") or 0) for item in failed}
+        pending_numbers = [number for number in remaining if number not in failed_numbers]
+        available = [
+            number
+            for number in selected
+            if number not in failed_numbers and number not in pending_numbers
+        ]
+        if not available:
+            fallback = str((last_download or {}).get("content") or "所选分P均未能取得可用字幕。")
+            return _result(
+                False,
+                "没有可导入的字幕分P。\n" + fallback,
+                {
+                    "error_code": "NO_SUBTITLES",
+                    "bvid": bvid,
+                    "scope": scope,
+                    "requested_pages": selected,
+                    "failed_pages": failed,
+                    "pending_pages": pending_numbers,
+                },
+            )
+
+        imported = self.import_to_library(
+            source,
+            pages=",".join(str(number) for number in available),
+            mode="native",
+        )
+        metadata = dict(imported.get("metadata") or {})
+        metadata.update(
+            {
+                "scope": scope,
+                "bvid": bvid,
+                "requested_pages": selected,
+                "downloaded_pages": sorted(set(newly_downloaded)),
+                "cached_pages": sorted(set(already_saved)),
+                "failed_pages": failed,
+                "pending_pages": pending_numbers,
+                "complete": not failed and not pending_numbers
+                and len(metadata.get("imported_pages") or []) == len(selected),
+            }
+        )
+        if not imported.get("success"):
+            return _result(False, str(imported.get("content") or "导入失败。"), metadata)
+
+        imported_pages = [int(number) for number in metadata.get("imported_pages") or []]
+        if scope == "current":
+            heading = f"已按「此P」导入《{video['title']}》第 {selected[0]} P。"
+        else:
+            heading = (
+                f"已按「全部P」导入《{video['title']}》："
+                f"{len(imported_pages)}/{total_pages} 个分P成功。"
+            )
+        lines = [heading, str(imported.get("content") or "")]
+        if failed:
+            lines.append(
+                "未成功的分P："
+                + "；".join(
+                    f"第 {item.get('page', '?')} P：{item.get('message', '下载失败')}"
+                    for item in failed
+                )
+            )
+        if pending_numbers:
+            lines.append(
+                "仍待下载的分P："
+                + "、".join(str(number) for number in pending_numbers)
+                + "。请稍后再次导入继续。"
+            )
+        return _result(
+            True,
+            "\n".join(line for line in lines if line),
+            metadata,
+        )
+
     # ------------------------------------------------------------------- dispatch
     def execute(self, arguments: Mapping[str, Any]) -> dict[str, Any]:
         action = str(arguments.get("action") or "").strip()
@@ -614,11 +757,7 @@ class SubtitlesPlugin:
                 return self.login_status()
             if action == "logout":
                 return self.logout()
-            if action == "bilisail_current":
-                return self.bilisail_current(source=str(arguments.get("source") or "").strip())
-            if action == "bilisail_open":
-                return self.bilisail_open()
-            if action in {"list_pages", "download_subtitles", "import_to_library"}:
+            if action in {"list_pages", "download_subtitles", "import_to_library", "import_source"}:
                 source = str(arguments.get("source") or "").strip()
                 if not source:
                     return _result(False, "请提供 BV 号或哔哩哔哩视频链接。", {"error_code": "INVALID_INPUT"})
@@ -628,6 +767,12 @@ class SubtitlesPlugin:
                     return self.download_subtitles(
                         source,
                         pages=str(arguments.get("pages") or ""),
+                        force=bool(arguments.get("force", False)),
+                    )
+                if action == "import_source":
+                    return self.import_source(
+                        source,
+                        scope=str(arguments.get("scope") or ""),
                         force=bool(arguments.get("force", False)),
                     )
                 return self.import_to_library(
@@ -645,54 +790,7 @@ class SubtitlesPlugin:
                 {"error_code": "INTERNAL_ERROR"},
             )
 
-    def bilisail_current(self, source: str = "") -> dict[str, Any]:
-        """Report the saved BiliSail position and matching cached subtitle.
 
-        The progress database is opened read-only with ``PRAGMA query_only``;
-        no BiliSail process is attached to and no Cookie or account token is
-        read. BiliSail may lag by one five-second checkpoint or be stale after
-        the user pauses or closes it.
-        """
-
-        bvid = ""
-        if source:
-            parsed = resolve_source(self.client, source)
-            bvid = str(parsed.get("bvid") or "")
-        try:
-            database = find_bilisail_database()
-            progress = read_bilisail_progress(database, bvid=bvid)
-        except BiliSailError as exc:
-            return _result(False, exc.message, {"error_code": exc.code, "source": "BiliSail"})
-        snapshot = snapshot_from_progress(progress, self.store.load_cues(progress.bvid), now=self.now())
-        metadata = dict(snapshot)
-        metadata["database"] = str(database)
-        return _result(True, describe_snapshot(snapshot), metadata)
-
-    def bilisail_open(self) -> dict[str, Any]:
-        """Open the user's BiliSail native window alongside DeepTutor.
-
-        This is an explicit process launch of the installed application, not
-        an embedded player. It does not take a source argument because the
-        Windows client exposes no verified command-line deep link for a BV.
-        """
-
-        try:
-            opened = launch_bilisail()
-        except BiliSailError as exc:
-            return _result(False, exc.message, {"error_code": exc.code, "source": "BiliSail"})
-        if opened.get("already_running"):
-            content = (
-                f"BiliSail 原生窗口已经在运行（PID {opened.get('pid', '?')}）。"
-                "请把它与 DeepTutor 并排放置，在 BiliSail 中打开课程并播放；"
-                "之后我可以读取它保存的当前时间和对应字幕。"
-            )
-        else:
-            content = (
-                f"已启动 BiliSail 原生窗口（PID {opened.get('pid', '?')}）：{opened.get('executable', '')}。"
-                "请把 BiliSail 与 DeepTutor 并排（Win+← / Win+→），在 BiliSail 中打开课程并播放几秒；"
-                "之后我可以读取它保存的当前时间和对应字幕。"
-            )
-        return _result(True, content, {"source": "BiliSail", **opened})
 
     def http(self, http_request: Mapping[str, Any]) -> dict[str, Any]:
         account = self.store.load_account() or {}

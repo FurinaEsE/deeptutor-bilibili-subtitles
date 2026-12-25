@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>DeepTutor · Bilibili 内嵌播放器</title>
+  <link rel="stylesheet" href="/embed/player.css?v=0.6.1">
+</head>
+<body>
+  <div id="player" class="player" data-state="loading">
+    <video id="video" playsinline preload="metadata" aria-label="Bilibili 视频"></video>
+    <div class="shade shade-top" aria-hidden="true"></div>
+    <div class="shade shade-bottom" aria-hidden="true"></div>
+    <div id="danmaku" class="danmaku-layer" aria-hidden="true"></div>
+
+    <div class="topbar">
+      <div id="title" class="title">正在准备视频…</div>
+      <div class="live-tag"><span class="live-dot"></span>实时字幕 · 弹幕</div>
+    </div>
+
+    <div id="loading" class="overlay loading" role="status">
+      <span class="spinner" aria-hidden="true"></span>
+      <span id="loadingText">正在获取视频流与弹幕…</span>
+    </div>
+    <div id="error" class="overlay error" role="alert" hidden>
+      <strong>播放器暂时无法加载</strong>
+      <span id="errorText"></span>
+    </div>
+
+    <div id="subtitle" class="subtitle" aria-live="polite" hidden></div>
+
+    <section id="danmakuSettings" class="danmaku-settings" aria-label="弹幕设置" hidden>
+      <header class="settings-head">
+        <strong>弹幕设置</strong>
+        <span class="settings-head-actions">
+          <button id="resetDanmakuSettings" class="settings-text-button" type="button">恢复默认</button>
+          <button id="closeDanmakuSettings" class="settings-text-button" type="button">完成</button>
+        </span>
+      </header>
+      <div class="settings-scroll">
+        <div class="settings-section">
+          <div class="settings-section-title">显示</div>
+          <label class="setting-range" for="settingOpacity">
+            <span>不透明度</span><output id="outOpacity">80%</output>
+            <input id="settingOpacity" type="range" min="20" max="100" step="1">
+          </label>
+          <label class="setting-range" for="settingArea">
+            <span>显示区域</span><output id="outArea">75%</output>
+            <input id="settingArea" type="range" min="25" max="100" step="5">
+          </label>
+          <label class="setting-range" for="settingFontScale">
+            <span>弹幕字号</span><output id="outFontScale">1.0×</output>
+            <input id="settingFontScale" type="range" min="50" max="150" step="5">
+          </label>
+          <label class="setting-range" for="settingSpeed">
+            <span>滚动速度</span><output id="outSpeed">1.0×</output>
+            <input id="settingSpeed" type="range" min="50" max="200" step="5">
+          </label>
+        </div>
+
+        <div class="settings-section">
+          <div class="settings-section-title">类型与数量</div>
+          <div class="setting-checks">
+            <label><input id="settingScroll" type="checkbox">滚动</label>
+            <label><input id="settingTop" type="checkbox">顶部</label>
+            <label><input id="settingBottom" type="checkbox">底部</label>
+            <label><input id="settingMergeDuplicates" type="checkbox">合并重复</label>
+          </div>
+          <label class="setting-number" for="settingMaxPerSecond">
+            <span>每秒最多 <small>0 为不限</small></span>
+            <input id="settingMaxPerSecond" type="number" min="0" max="100" step="1">
+          </label>
+          <label class="setting-number" for="settingMaxOnScreen">
+            <span>同屏最多 <small>0 为自动，最高 120</small></span>
+            <input id="settingMaxOnScreen" type="number" min="0" max="120" step="1">
+          </label>
+        </div>
+
+        <div class="settings-section">
+          <div class="settings-section-title">过滤</div>
+          <label class="setting-number" for="settingMinimumWeight">
+            <span>最低权重 <small>0 不过滤，范围 0–10</small></span>
+            <input id="settingMinimumWeight" type="number" min="0" max="10" step="1">
+          </label>
+          <label class="setting-words" for="settingBlockedWords">
+            <span>屏蔽词 <small>每行一个，最多 200 个</small></span>
+            <textarea id="settingBlockedWords" rows="3" spellcheck="false" placeholder="例如：剧透&#10;引流"></textarea>
+          </label>
+        </div>
+        <p class="settings-note">设置保存在本机浏览器。弹幕文字、时间与颜色沿用接口返回值，仅调整显示方式。</p>
+      </div>
+    </section>
+
+    <div class="controls">
+      <input id="progress" class="progress" type="range" min="0" max="1" value="0" step="0.05" aria-label="播放进度">
+      <div class="controls-row">
+        <button id="play" class="control primary" type="button" aria-label="播放" title="播放 / 暂停（空格）">▶</button>
+        <span class="time"><span id="current">00:00</span><span class="slash">/</span><span id="duration">00:00</span></span>
+        <span class="spacer"></span>
+        <button id="toggleSub" class="control chip on" type="button" aria-pressed="true" title="显示或隐藏实时字幕">字幕</button>
+        <button id="toggleDanmaku" class="control chip on" type="button" aria-pressed="true" title="显示或隐藏弹幕">弹幕</button>
+        <button id="toggleDanmakuSettings" class="control chip" type="button" aria-expanded="false" aria-controls="danmakuSettings" title="弹幕设置">设置</button>
+        <select id="speed" class="control speed" aria-label="播放速度" title="播放速度">
+          <option value="0.75">0.75×</option>
+          <option value="1" selected>1×</option>
+          <option value="1.25">1.25×</option>
+          <option value="1.5">1.5×</option>
+          <option value="1.75">1.75×</option>
+          <option value="2">2×</option>
+        </select>
+        <button id="mute" class="control" type="button" aria-label="静音" title="静音（M）">🔊</button>
+        <button id="fullscreen" class="control" type="button" aria-label="全屏" title="全屏（F）">⛶</button>
+      </div>
+    </div>
+  </div>
+  <script src="/embed/danmaku-policy.js?v=0.6.1"></script>
+  <script src="/embed/player.js?v=0.6.1"></script>
+</body>
+</html>

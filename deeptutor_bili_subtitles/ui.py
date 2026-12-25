@@ -43,9 +43,9 @@ def render_page(
         body = (
             f"<div class='status ok'><strong>{badge}</strong></div>"
             "<p>回到 DeepTutor 的对话窗口，对助手说：</p>"
-            "<blockquote>用 Bilibili 字幕插件下载 <code>BV…</code> 的字幕并导入沉浸式阅读。</blockquote>"
+            "<blockquote>把这个 B站视频链接导入沉浸式阅读，导入全部P。</blockquote>"
             "<p>默认会导入「沉浸式阅读」的<strong>原生定时媒体</strong>工作区："
-            "内嵌 B 站播放器、可跳转的逐句时间轴，以及能结合字幕和当前位置回答的伴读。</p>"
+            "自建内嵌播放器、视频下方可点击的逐句时间轴、实时字幕和基础弹幕，以及能结合字幕和当前位置回答的伴读。</p>"
             "<p>导入成功后，可在工作区里边看边问，也可以把字幕加入课程知识库。</p>"
         )
     elif state in {"waiting", "scanned"} and qr_svg:
@@ -56,7 +56,7 @@ def render_page(
             f"<div class='status {badge_class}'><strong>{badge}</strong></div>"
             f"<img class='qr' alt='哔哩哔哩登录二维码' src='data:image/svg+xml;base64,{encoded}'>"
             "<p class='small'>二维码约 3 分钟内有效；只在哔哩哔哩官方登录页使用，不要截图转发。</p>"
-            "<p>扫码后回到 DeepTutor 对话，让助手检查登录状态。</p>"
+            "<p>扫码后也可以在桌面「B站字幕操作台」查看登录状态。</p>"
         )
     elif state == "expired":
         card = (
@@ -130,7 +130,7 @@ def render_page(
   </header>
   <aside class="console-hint">
     <strong>可视化操作台已提供点击流程</strong>
-    <p>扫码登录、查看分P、下载字幕、导入 DeepTutor 原生课程和 BiliSail 联动，都可以在桌面「B站字幕操作台」里直接点击完成。</p>
+    <p>扫码登录、退出登录、粘贴视频链接并选择导入全部P或此P，都可以在桌面「B站字幕操作台」里直接点击完成。</p>
     <p>如果还没有打开：双击桌面快捷方式，或<a href="http://127.0.0.1:8768/" target="_blank" rel="noopener">在本机浏览器打开操作台</a>。</p>
     <span class="console-url">http://127.0.0.1:8768</span>
   </aside>
@@ -138,8 +138,8 @@ def render_page(
     {body}
     <div class="steps">
       <div class="step"><div class="num">01 / LOGIN</div><strong>扫码登录</strong><span>使用自己的哔哩哔哩账号，插件不索取密码。</span></div>
-      <div class="step"><div class="num">02 / KEEP</div><strong>保存完整时间轴</strong><span>读取平台已有的字幕轨道，保留逐句时间和 Markdown 文稿。</span></div>
-      <div class="step"><div class="num">03 / LEARN</div><strong>导入原生定时媒体</strong><span>在沉浸式阅读里打开内嵌播放器或可跳转时间轴，边看边问。</span></div>
+      <div class="step"><div class="num">02 / IMPORT</div><strong>选择导入范围</strong><span>粘贴一条视频链接，再选导入全部P或只导入此P。</span></div>
+      <div class="step"><div class="num">03 / LEARN</div><strong>实时字幕与伴读</strong><span>视频保持干净；实时字幕显示在播放器下方，点击字幕即可在右侧提问。</span></div>
     </div>
   </section>
   <footer><span>DeepTutor plugin · v{version}</span><span>只在官方哔哩哔哩域名请求，无遥测、无广告、无付费模型调用。</span></footer>

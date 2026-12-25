@@ -1,0 +1,217 @@
+#!/usr/bin/env python3
+"""Patch DeepTutor 1.7.7's compiled Bilibili adapter to host the local player.
+
+DeepTutor 1.7.7 has no public embedding extension API. Its React bundle ships a
+placeholder Bilibili iframe adapter (function ``$`` in one Next.js chunk). This
+maintenance tool replaces only that function with the bridge in
+``embed_bridge.js``. It is intentionally explicit: it writes to the installed
+DeepTutor package and its runtime web copy, so the owner must choose to run it.
+
+Usage (with DeepTutor stopped):
+    python tools/patch_deeptutor_embed.py --site-packages PATH --apply
+    python tools/patch_deeptutor_embed.py --site-packages PATH --restore
+    python tools/patch_deeptutor_embed.py --site-packages PATH --status
+
+DeepTutor's launcher serves its own copy under
+``runtime/data/user/runtime/web``. If that directory exists beside the active
+site-packages (or is supplied with ``--runtime-web``), the same adapter is
+updated there too. Skip the runtime target with ``--no-runtime-web`` when only
+preparing an offline wheel.
+
+The patch is idempotent and a byte-for-byte backup is written once next to the
+DeepTutor runtime before the first modification.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+from pathlib import Path
+import re
+import shutil
+import sys
+
+
+STOCK_PREFIX = b"function $({source:e,startSeconds:t,duration:r,title:n,onController:l,onTime:i,onError:o})"
+STOCK_END = b"var z=r(70165);"
+BRIDGE_MARKER = b'var CHANNEL="deeptutor-bilibili-embed",ORIGIN="http://127.0.0.1:8768";'
+BILIBILI_WRAPPER_OLD = (
+    b'"bilibili"===e.source_kind&&ee?(0,a.jsx)("div",{className:`relative aspect-video w-full overflow-hidden '
+    b'bg-black shadow-[0_18px_50px_rgba(0,0,0,.18)] ${eb?"mx-auto max-h-[calc(100vh-136px)] max-w-full rounded-lg":"rounded-2xl"}`,children:(0,a.jsx)($,{source:ee,'
+)
+BILIBILI_WRAPPER_NEW = (
+    b'"bilibili"===e.source_kind&&ee?(0,a.jsx)("div",{className:"relative w-full",children:(0,a.jsx)($,{source:ee,'
+)
+
+
+def find_chunk(web_root: Path) -> Path:
+    chunks = web_root / ".next" / "static" / "chunks"
+    if not chunks.is_dir():
+        raise SystemExit(f"找不到 DeepTutor 前端构建目录：{chunks}")
+    candidates = [
+        path
+        for path in chunks.glob("*.js")
+        if path.name != "1241.79d178d876a2610b.js" and STOCK_PREFIX in path.read_bytes()
+    ]
+    named = chunks / "1241.79d178d876a2610b.js"
+    if named.is_file() and (STOCK_PREFIX in named.read_bytes() or BRIDGE_MARKER in named.read_bytes()):
+        return named
+    if len(candidates) == 1:
+        return candidates[0]
+    raise SystemExit("找不到唯一的 DeepTutor Bilibili 适配器 chunk；这个版本尚未适配。")
+
+
+def backup_path(chunk: Path, backup_dir: Path) -> Path:
+    digest = hashlib.sha256(str(chunk.resolve()).encode("utf-8")).hexdigest()[:16]
+    # Backups live outside both web roots so the static servers never expose
+    # them, and reinstalling the package does not remove the original.
+    return backup_dir / f"deeptutor-web-bilibili-{digest}.orig"
+
+
+def patch_bytes(source: bytes, bridge: bytes) -> bytes:
+    if BRIDGE_MARKER not in source:
+        start = source.find(STOCK_PREFIX)
+        if start < 0:
+            raise ValueError("找不到原生 Bilibili iframe 适配器")
+        end = source.find(STOCK_END, start)
+        if end < 0:
+            raise ValueError("找不到 Bilibili 适配器的结束标记")
+        source = source[:start] + bridge + source[end:]
+    if BILIBILI_WRAPPER_NEW not in source:
+        if BILIBILI_WRAPPER_OLD not in source:
+            raise ValueError("找不到 Bilibili 阅读区容器（无法放置视频下方的实时字幕）")
+        source = source.replace(BILIBILI_WRAPPER_OLD, BILIBILI_WRAPPER_NEW, 1)
+    return source
+
+
+def cache_bust_patched_bundle(root: Path, chunk: Path) -> None:
+    """Give the patched module and its webpack runtime new content-addressed names.
+
+    Next serves ``/_next/static/chunks/*`` as ``immutable`` for a year. The
+    stock reader already cached the *old* JavaScript under the same file name,
+    so changing bytes in place is invisible to a normal reload. A new chunk
+    hash in webpack's runtime table, the react-loadable manifests and a new
+    webpack runtime file name make every new HTML document request the fixed
+    bridge without asking the learner to clear browser cache.
+    """
+    next_dir = root / ".next"
+    chunks = next_dir / "static" / "chunks"
+    if not chunks.is_dir():
+        return
+    parts = chunk.name.split(".")
+    if len(parts) != 3 or parts[0] != "1241":
+        return
+    patched = chunk.read_bytes()
+    new_hash = hashlib.sha256(patched).hexdigest()[:16]
+    new_chunk = chunk.with_name(f"1241.{new_hash}.js")
+    new_chunk.write_bytes(patched)
+
+    new_mapping = f'1241:"{new_hash}"'.encode()
+    replacements = {
+        old.name.encode(): new_chunk.name.encode()
+        for old in chunks.glob("1241.*.js")
+        if old.is_file()
+    }
+    replacements[chunk.name.encode()] = new_chunk.name.encode()
+    old_runtime_files = []
+    mapping_pattern = re.compile(rb'1241:"[0-9a-f]{16}"')
+    for runtime in chunks.glob("webpack-*.js"):
+        data = runtime.read_bytes()
+        if not mapping_pattern.search(data):
+            continue
+        new_data = mapping_pattern.sub(new_mapping, data)
+        new_name = f"webpack-{hashlib.sha256(new_data).hexdigest()[:16]}.js"
+        target = chunks / new_name
+        if new_data != data or not target.exists() or target.read_bytes() != new_data:
+            target.write_bytes(new_data)
+        old_runtime_files.append(runtime)
+        if runtime.name != new_name:
+            replacements[runtime.name.encode()] = new_name.encode()
+
+    # Apply all substitutions in one pass to the prerendered HTML, build and
+    # route manifests, and server bundles that contain literal asset names.
+    generated = {new_chunk, *(chunks / v.decode() for v in replacements.values())}
+    for path in next_dir.rglob("*"):
+        if not path.is_file() or path in generated or path in old_runtime_files:
+            continue
+        if path.parent == chunks and path.name.startswith("1241."):
+            continue
+        try:
+            if path.stat().st_size > 25_000_000:
+                continue
+            data = path.read_bytes()
+        except OSError:
+            continue
+        updated = data
+        for old, new in replacements.items():
+            updated = updated.replace(old, new)
+        if updated != data:
+            path.write_bytes(updated)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--site-packages", type=Path, required=True)
+    parser.add_argument("--runtime-web", type=Path, default=None)
+    parser.add_argument("--backup-dir", type=Path, default=None)
+    parser.add_argument("--no-runtime-web", action="store_true")
+    action = parser.add_mutually_exclusive_group(required=True)
+    action.add_argument("--apply", action="store_true")
+    action.add_argument("--restore", action="store_true")
+    action.add_argument("--status", action="store_true")
+    args = parser.parse_args()
+    if not args.site_packages.is_dir():
+        raise SystemExit(f"找不到 DeepTutor site-packages：{args.site_packages}")
+    install_root = args.site_packages.resolve().parents[2]
+    backup_dir = args.backup_dir or install_root / "runtime" / "backups"
+    roots = [args.site_packages / "deeptutor_web"]
+    runtime_web = args.runtime_web
+    if runtime_web is None and not args.no_runtime_web:
+        candidate = install_root / "runtime" / "data" / "user" / "runtime" / "web"
+        if candidate.is_dir():
+            runtime_web = candidate
+    if runtime_web is not None and runtime_web.resolve() not in {p.resolve() for p in roots}:
+        roots.append(runtime_web)
+    targets = [(find_chunk(root), backup_path(find_chunk(root), backup_dir)) for root in roots]
+    if args.status:
+        for chunk, backup in targets:
+            current = chunk.read_bytes()
+            print(f"chunk={chunk}\npatched={BRIDGE_MARKER in current}\nbytes={len(current)}\nbackup={backup} exists={backup.is_file()}")
+        return 0
+    if args.restore:
+        for chunk, backup in targets:
+            if not backup.is_file():
+                raise SystemExit(f"找不到备份，无法还原：{backup}")
+        for chunk, backup in targets:
+            shutil.copyfile(backup, chunk)
+            print(f"已还原 DeepTutor 原生前端适配器：{chunk}")
+        return 0
+    bridge_path = Path(__file__).with_name("embed_bridge.js")
+    bridge = bridge_path.read_bytes().rstrip() + b"\n"
+    for chunk, backup in targets:
+        current = chunk.read_bytes()
+        # Always rebuild an already patched file from the byte-exact original.
+        # This lets ``--apply`` upgrade an earlier bridge template instead of
+        # silently leaving the old version in place.
+        original = backup.read_bytes() if backup.is_file() else current
+        try:
+            updated = patch_bytes(original, bridge)
+        except ValueError as exc:
+            raise SystemExit(f"{exc}；停止修改。") from exc
+        if updated == current:
+            print(f"补丁已是最新版本，无需重复应用：{chunk}")
+            continue
+        if not backup.is_file():
+            backup.parent.mkdir(parents=True, exist_ok=True)
+            backup.write_bytes(original)
+        # The archive is served by Next; backups stay in the runtime backup
+        # directory above, never under a static route.
+        chunk.write_bytes(updated)
+        print(f"已为 DeepTutor 接入内嵌 B站播放器适配器：{chunk}（{len(current)} → {len(updated)} 字节）")
+    for root, (chunk, _backup) in zip(roots, targets):
+        cache_bust_patched_bundle(root, chunk)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

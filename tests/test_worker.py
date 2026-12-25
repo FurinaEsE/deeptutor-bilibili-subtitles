@@ -341,7 +341,7 @@ class DownloadTests(TemporaryPlugin):
         self.assertEqual(dispatch({"operation": "describe_tool"})["definition"]["name"], "bilibili_subtitles")
         self.assertEqual(dispatch({"operation": "nope"})["error"].split(":")[0], "Unsupported plugin operation")
         http = dispatch({"operation": "handle_http", "http": {"method": "GET"}})["http"]
-        self.assertEqual((http["status"], http["body"]["version"]), (200, "0.4.1"))
+        self.assertEqual((http["status"], http["body"]["version"]), (200, "0.6.1"))
         self.assertIsInstance(http["body"]["logged_in"], bool)
 
     def test_import_failure_is_a_tool_error_not_a_crash(self) -> None:
@@ -356,6 +356,115 @@ class DownloadTests(TemporaryPlugin):
         result = self.plugin.execute({"action": "import_to_library", "source": BV, "pages": "1"})
         self.assertFalse(result["success"])
         self.assertIn("模拟失败", result["content"])
+
+
+class ImportSourceTests(TemporaryPlugin):
+    def setUp(self) -> None:
+        super().setUp()
+        self.client.track_results[101] = {"tracks": [track()], "need_login_subtitle": False}
+        self.plugin.store.save_cookies({"SESSDATA": "private-session"})
+
+    def _capture_importer(self) -> list[dict]:
+        captured: list[dict] = []
+
+        def importer(paths: list[str], **kwargs) -> dict:
+            pages = list(kwargs.get("pages") or [])
+            captured.append({"paths": paths, **kwargs})
+            return {
+                "ok": True,
+                "workspace": {
+                    "workspace_id": "rw_source",
+                    "title": "B站课程｜高等数学",
+                    "active_material_id": "mat_one",
+                    "material_count": len(pages),
+                },
+                "materials": [{"material_id": f"mat_{page}", "status": "ready"} for page in pages],
+            }
+
+        self.plugin.importer = importer
+        return captured
+
+    def test_import_source_refuses_to_guess_between_all_and_current(self) -> None:
+        captured = self._capture_importer()
+        for arguments in (
+            {"action": "import_source", "source": BV},
+            {"action": "import_source", "source": BV, "scope": ""},
+            {"action": "import_source", "source": BV, "scope": "everything"},
+        ):
+            with self.subTest(arguments=arguments):
+                result = self.plugin.execute(arguments)
+                self.assertFalse(result["success"])
+                self.assertEqual(result["metadata"]["error_code"], "INVALID_INPUT")
+                self.assertIn("全部P", result["content"])
+                self.assertIn("此P", result["content"])
+        self.assertEqual(captured, [])
+        self.assertEqual(self.client.subtitle_calls, [])
+
+    def test_import_source_current_only_handles_the_selected_page(self) -> None:
+        captured = self._capture_importer()
+        self.client.track_results[102] = {"tracks": [track()], "need_login_subtitle": False}
+        result = self.plugin.execute(
+            {"action": "import_source", "source": f"https://www.bilibili.com/video/{BV}?p=2", "scope": "current"}
+        )
+        self.assertTrue(result["success"], result)
+        self.assertEqual(result["metadata"]["scope"], "current")
+        self.assertEqual(result["metadata"]["requested_pages"], [2])
+        self.assertEqual(result["metadata"]["imported_pages"], [2])
+        self.assertEqual(result["metadata"]["downloaded_pages"], [2])
+        self.assertTrue(result["metadata"]["complete"])
+        self.assertEqual(result["metadata"]["workspace_id"], "rw_source")
+        self.assertEqual(len(captured), 1)
+        self.assertEqual(captured[0]["mode"], "native")
+        self.assertEqual(captured[0]["pages"], [2])
+        self.assertEqual(len(self.client.subtitle_calls), 1)
+        self.assertIn("「此P」", result["content"])
+        self.assertIn("第 2 P", result["content"])
+        self.assertNotIn("private-session", str(result))
+
+    def test_import_source_all_downloads_and_imports_every_page(self) -> None:
+        captured = self._capture_importer()
+        for cid in (101, 102, 103):
+            self.client.track_results[cid] = {"tracks": [track()], "need_login_subtitle": False}
+        result = self.plugin.execute({"action": "import_source", "source": BV, "scope": "all"})
+        self.assertTrue(result["success"], result)
+        self.assertEqual(result["metadata"]["scope"], "all")
+        self.assertEqual(result["metadata"]["requested_pages"], [1, 2, 3])
+        self.assertEqual(result["metadata"]["downloaded_pages"], [1, 2, 3])
+        self.assertEqual(result["metadata"]["imported_pages"], [1, 2, 3])
+        self.assertEqual(result["metadata"]["failed_pages"], [])
+        self.assertEqual(result["metadata"]["pending_pages"], [])
+        self.assertTrue(result["metadata"]["complete"])
+        self.assertEqual(len(captured), 1)
+        self.assertEqual(captured[0]["pages"], [1, 2, 3])
+        self.assertEqual(len(self.client.subtitle_calls), 3)
+        self.assertIn("已按「全部P」导入", result["content"])
+        self.assertIn("3/3", result["content"])
+        self.assertIn("下方时间轴", result["content"])
+        self.assertNotIn("B 站内嵌播放器", result["content"])
+        self.assertNotIn("private-session", str(result))
+
+    def test_import_source_all_reuses_saved_pages_without_redownloading(self) -> None:
+        captured = self._capture_importer()
+        for cid in (101, 102, 103):
+            self.client.track_results[cid] = {"tracks": [track()], "need_login_subtitle": False}
+        self.plugin.execute({"action": "download_subtitles", "source": BV, "pages": "1-3"})
+        calls_before = len(self.client.subtitle_calls)
+        result = self.plugin.execute({"action": "import_source", "source": BV, "scope": "all"})
+        self.assertTrue(result["success"], result)
+        self.assertEqual(result["metadata"]["downloaded_pages"], [])
+        self.assertEqual(result["metadata"]["cached_pages"], [1, 2, 3])
+        self.assertEqual(len(self.client.subtitle_calls), calls_before)
+        self.assertEqual(captured[0]["pages"], [1, 2, 3])
+        self.assertTrue(result["metadata"]["complete"])
+
+    def test_import_source_requires_at_least_one_available_subtitle(self) -> None:
+        captured = self._capture_importer()
+        self.client.track_results[101] = {"tracks": [], "need_login_subtitle": False}
+        result = self.plugin.execute({"action": "import_source", "source": BV, "scope": "current"})
+        self.assertFalse(result["success"])
+        self.assertEqual(result["metadata"]["error_code"], "NO_SUBTITLES")
+        self.assertIn("没有可导入的字幕", result["content"])
+        self.assertEqual(captured, [])
 
 
 if __name__ == "__main__":
