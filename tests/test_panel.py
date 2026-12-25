@@ -52,7 +52,7 @@ class PanelTests(unittest.TestCase):
             self.plugin,
             token=self.token,
             port=self.port,
-        version="0.6.1-test",
+        version="0.7.0-test",
             deep_tutor_url="http://localhost:3782/",
             embed_service=self.embed,
             now=lambda: 1000.0,
@@ -100,7 +100,7 @@ class PanelTests(unittest.TestCase):
         initial = self._json(response)
         self.assertEqual(
             {key: initial[key] for key in ("version", "logged_in", "pending_login", "busy")},
-        {"version": "0.6.1-test", "logged_in": False, "pending_login": False, "busy": False},
+        {"version": "0.7.0-test", "logged_in": False, "pending_login": False, "busy": False},
         )
         self.assertEqual(initial["deep_tutor_url"], "http://localhost:3782")
         self.assertEqual(initial["panel_url"], "http://127.0.0.1:8768/")
@@ -130,7 +130,7 @@ class PanelTests(unittest.TestCase):
             self.assertNotIn(placeholder, page)
         for expected in (
             self.token,
-            "0.6.1-test",
+            "0.7.0-test",
             "http://localhost:3782",
             "/assets/panel.js",
             "/assets/panel.css",

@@ -24,13 +24,25 @@ class PatchEmbedTests(unittest.TestCase):
             + mod.STOCK_END
             + b"middle;"
             + mod.BILIBILI_WRAPPER_OLD
-            + b"rest;}"
+            + b"rest;"
+            + mod.PARAGRAPH_CLASS_OLD
+            + mod.PARAGRAPH_OLD
+            + b","
+            + mod.PARAGRAPH_PREV
+            + mod.PARAGRAPH_NEXT
+            + b"]}];}"
         )
         patched = mod.patch_bytes(stock, bridge)
         self.assertIn(bridge, patched)
         self.assertIn(mod.BILIBILI_WRAPPER_NEW, patched)
         self.assertNotIn(mod.BILIBILI_WRAPPER_OLD, patched)
         self.assertNotIn(b"{native-iframe-body}", patched)
+        self.assertIn(mod.PARAGRAPH_CLASS_NEW, patched)
+        self.assertIn(mod.PARAGRAPH_NEW, patched)
+        self.assertIn("选择段落".encode(), patched)
+        self.assertIn("R(Number(e.target.value))".encode(), patched)
+        self.assertNotIn(mod.PARAGRAPH_PREV, patched)
+        self.assertNotIn(mod.PARAGRAPH_NEXT, patched)
         self.assertEqual(mod.patch_bytes(patched, bridge), patched, "re-applying must be idempotent")
         broken = stock.replace(mod.BILIBILI_WRAPPER_OLD, b"unexpected-layout")
         with self.assertRaises(ValueError):

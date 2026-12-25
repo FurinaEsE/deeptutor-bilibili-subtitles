@@ -42,6 +42,15 @@ BILIBILI_WRAPPER_OLD = (
 BILIBILI_WRAPPER_NEW = (
     b'"bilibili"===e.source_kind&&ee?(0,a.jsx)("div",{className:"relative w-full",children:(0,a.jsx)($,{source:ee,'
 )
+PARAGRAPH_CLASS_OLD = b'className:"min-w-0",children:[(0,a.jsx)("p",{className:"text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--primary)]",children:I("Current passage")}),'
+PARAGRAPH_CLASS_NEW = '''className:"min-w-0 flex-1",children:[(0,a.jsx)("p",{className:"text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--primary)]",children:"选择段落"}),'''.encode("utf-8")
+PARAGRAPH_OLD = b'(0,a.jsx)("p",{className:"mt-1 truncate text-[11px] text-[var(--muted-foreground)] dark:text-[var(--foreground)]",children:eS?.title||I("Beginning")})'
+PARAGRAPH_NEW = r'''(0,a.jsxs)("div",{style:{marginTop:4},children:[
+    (0,a.jsx)("select",{"aria-label":"选择段落",value:M,onChange:function(e){R(Number(e.target.value))},style:{display:"block",width:"100%",maxWidth:"100%",borderRadius:8,border:"1px solid var(--border)",background:"var(--background)",color:"var(--foreground)",padding:"5px 8px",fontSize:11,lineHeight:1.5,cursor:"pointer"},children:(C||[]).map(function(e,t){return (0,a.jsx)("option",{value:e.locator,children:(0,z.X)((0,z.s)(e.sourceHref)||0)+" · "+String(e.text||"").slice(0,42)},String(e.locator)+"-"+t)})}),
+    (0,a.jsx)("p",{style:{margin:"6px 0 0",whiteSpace:"pre-wrap",overflowWrap:"anywhere",fontSize:12,lineHeight:1.7,color:"var(--foreground)"},children:eL?.text||eS?.title||I("Beginning")})
+  ]})'''.replace("\n", "").encode("utf-8")
+PARAGRAPH_PREV = b'(0,a.jsx)("button",{type:"button",onClick:()=>R(Math.max(1,M-1)),disabled:M<=1,className:"rounded-lg px-2 py-1 text-[10.5px] text-[var(--muted-foreground)] hover:bg-[var(--muted)] disabled:opacity-30",children:I("Previous")}),'
+PARAGRAPH_NEXT = b'(0,a.jsx)("button",{type:"button",onClick:()=>R(Math.min(r.length,M+1)),disabled:M>=r.length,className:"rounded-lg px-2 py-1 text-[10.5px] text-[var(--muted-foreground)] hover:bg-[var(--muted)] disabled:opacity-30",children:I("Next")})'
 
 
 def find_chunk(web_root: Path) -> Path:
@@ -81,6 +90,14 @@ def patch_bytes(source: bytes, bridge: bytes) -> bytes:
         if BILIBILI_WRAPPER_OLD not in source:
             raise ValueError("找不到 Bilibili 阅读区容器（无法放置视频下方的实时字幕）")
         source = source.replace(BILIBILI_WRAPPER_OLD, BILIBILI_WRAPPER_NEW, 1)
+    if PARAGRAPH_NEW not in source:
+        if source.count(PARAGRAPH_CLASS_OLD) != 1 or source.count(PARAGRAPH_OLD) != 1:
+            raise ValueError("找不到 DeepTutor 当前段落卡片（无法改成段落选择器）")
+        source = source.replace(PARAGRAPH_CLASS_OLD, PARAGRAPH_CLASS_NEW, 1)
+        source = source.replace(PARAGRAPH_OLD, PARAGRAPH_NEW, 1)
+        if source.count(PARAGRAPH_PREV) != 1 or source.count(PARAGRAPH_NEXT) != 1:
+            raise ValueError("找不到 DeepTutor 段落步进按钮（无法移除旧控件）")
+        source = source.replace(PARAGRAPH_PREV + PARAGRAPH_NEXT, b"", 1)
     return source
 
 

@@ -230,8 +230,16 @@ button, select, input { font: inherit; }
   left: 0;
   padding: 0 10px 7px;
   background: linear-gradient(to top, rgba(0, 0, 0, .80), rgba(0, 0, 0, .38) 66%, rgba(0, 0, 0, 0));
-  transition: opacity .2s ease;
+  transition: opacity .2s ease, transform .2s ease;
 }
+
+.player.controls-hidden { cursor: none; }
+.player.controls-hidden .controls {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(10px);
+}
+.player.controls-hidden .shade-bottom { opacity: 0; }
 
 .progress {
   display: block;
@@ -485,4 +493,5 @@ button, select, input { font: inherit; }
 
 @media (prefers-reduced-motion: reduce) {
   .spinner { animation-duration: 1.8s; }
+  .controls { transition: none; }
 }

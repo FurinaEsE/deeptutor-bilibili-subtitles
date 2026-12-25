@@ -27,8 +27,13 @@ def find_runtime_root() -> Path | None:
             return candidate
     start = Path(sys.prefix).resolve()
     for candidate in (start, *start.parents):
-        if _is_runtime_data_root(candidate):
-            return candidate
+        # Managed plugins can live in ``<install>/data/user/plugins`` while the
+        # active DeepTutor profile lives in the sibling ``<install>/runtime``
+        # tree. Prefer that runtime data root so shortcut-launched panels see
+        # the same login and subtitle cache as the DeepTutor worker.
+        for root in (candidate / "runtime", candidate):
+            if _is_runtime_data_root(root):
+                return root
     return None
 
 

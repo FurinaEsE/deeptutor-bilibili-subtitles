@@ -28,6 +28,7 @@
   var fullscreenButton = document.getElementById("fullscreen");
   var policy = window.BiliDanmakuPolicy;
   var SETTINGS_KEY = "deeptutor-bilibili-danmaku-settings-v1";
+  var CONTROLS_IDLE_MS = 3000;
 
   var payload = null;
   var subtitles = [];
@@ -57,6 +58,7 @@
   var scrubbing = false;
   var frameRequest = 0;
   var stateTimer = 0;
+  var controlsHideTimer = 0;
 
   toggleSub.classList.toggle("on", subtitlesVisible);
   toggleSub.setAttribute("aria-pressed", String(subtitlesVisible));
@@ -203,6 +205,35 @@
       currentLabel.textContent = fmt(now);
     }
     durationLabel.textContent = fmt(total);
+  }
+
+  // ---------------------------------------------------------- auto-hide controls
+  function controlsCanIdle() {
+    return Boolean(payload && metadataReady && !video.paused && !video.ended
+      && !scrubbing && danmakuSettings.hidden && player.dataset.state === "ready");
+  }
+
+  function hideControls() {
+    controlsHideTimer = 0;
+    if (!controlsCanIdle()) return;
+    player.classList.add("controls-hidden");
+    player.dataset.controlsHidden = "true";
+  }
+
+  function showControls(restartTimer) {
+    if (controlsHideTimer) {
+      window.clearTimeout(controlsHideTimer);
+      controlsHideTimer = 0;
+    }
+    player.classList.remove("controls-hidden");
+    player.dataset.controlsHidden = "false";
+    if (restartTimer !== false && controlsCanIdle()) {
+      controlsHideTimer = window.setTimeout(hideControls, CONTROLS_IDLE_MS);
+    }
+  }
+
+  function onControlsActivity() {
+    showControls(true);
   }
 
   // ------------------------------------------------------------------ subtitles
@@ -469,6 +500,7 @@
     player.dataset.state = "ready";
     resetDanmakuForSeek(globalTime());
     updateProgress();
+    showControls(false);
     kick();
     sendState();
     if (shouldAutoplay) {
@@ -491,15 +523,15 @@
   });
 
   video.addEventListener("play", function () {
-    updatePlayButton(); setDanmakuRunning(true); applyRate(); kick(); sendState();
+    updatePlayButton(); setDanmakuRunning(true); applyRate(); showControls(true); kick(); sendState();
   });
 
   video.addEventListener("playing", function () {
-    updatePlayButton(); setDanmakuRunning(true); loading.hidden = true; kick(); sendState();
+    updatePlayButton(); setDanmakuRunning(true); loading.hidden = true; showControls(true); kick(); sendState();
   });
 
   video.addEventListener("pause", function () {
-    updatePlayButton(); setDanmakuRunning(false); updateProgress(); sendState();
+    updatePlayButton(); setDanmakuRunning(false); showControls(false); updateProgress(); sendState();
   });
 
   video.addEventListener("waiting", function () { setDanmakuRunning(false); kick(); });
@@ -513,7 +545,7 @@
       loadSegment(segmentIndex + 1, segmentStarts[segmentIndex + 1], true);
       return;
     }
-    updatePlayButton(); setDanmakuRunning(false); updateProgress(); sendState();
+    updatePlayButton(); setDanmakuRunning(false); showControls(false); updateProgress(); sendState();
   });
 
   video.addEventListener("error", function () {
@@ -546,6 +578,7 @@
   progress.addEventListener("input", function () {
     if (!payload) return;
     scrubbing = true;
+    showControls(true);
     var value = Number(progress.value);
     currentLabel.textContent = fmt(value);
     progress.style.setProperty("--played", String(clamp(value / Math.max(mediaDuration(), .001) * 100, 0, 100)) + "%");
@@ -555,6 +588,7 @@
   progress.addEventListener("change", function () {
     scrubbing = false;
     seekGlobal(Number(progress.value));
+    showControls(true);
   });
 
   toggleSub.addEventListener("click", function () {
@@ -606,6 +640,7 @@
     danmakuSettings.hidden = !open;
     toggleDanmakuSettings.classList.toggle("on", open);
     toggleDanmakuSettings.setAttribute("aria-expanded", String(open));
+    showControls(true);
   }
 
   toggleDanmakuSettings.addEventListener("click", function () {
@@ -645,6 +680,7 @@
 
   document.addEventListener("keydown", function (event) {
     if (!payload) return;
+    showControls(true);
     var tag = event.target && event.target.tagName ? event.target.tagName.toLowerCase() : "";
     if (tag === "input" || tag === "select" || tag === "textarea" || tag === "button" || tag === "a") return;
     if (event.code === "Space" || event.key === " ") {
@@ -664,6 +700,15 @@
   });
 
   window.addEventListener("resize", applyDanmakuSettings);
+  player.addEventListener("pointermove", onControlsActivity, { passive: true });
+  player.addEventListener("pointerenter", onControlsActivity, { passive: true });
+  player.addEventListener("pointerdown", onControlsActivity, { passive: true });
+  player.addEventListener("wheel", onControlsActivity, { passive: true });
+  player.addEventListener("pointerleave", function () {
+    if (controlsHideTimer) window.clearTimeout(controlsHideTimer);
+    controlsHideTimer = 0;
+    if (controlsCanIdle()) controlsHideTimer = window.setTimeout(hideControls, 700);
+  });
 
   window.addEventListener("message", function (event) {
     if (event.source !== window.parent) return;
@@ -760,7 +805,9 @@
   applyDanmakuSettings();
   window.addEventListener("beforeunload", function () {
     if (stateTimer) window.clearInterval(stateTimer);
+    if (controlsHideTimer) window.clearTimeout(controlsHideTimer);
     if (frameRequest) cancelAnimationFrame(frameRequest);
   });
+  showControls(false);
   boot();
 })();

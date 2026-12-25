@@ -293,7 +293,7 @@ class EmbedPanelTests(unittest.TestCase):
             FakePlugin(self.root),
             token="embed-panel-token",
             port=8768,
-        version="0.6.1-test",
+        version="0.7.0-test",
             deep_tutor_url="http://localhost:3782/",
             embed_service=self.visible,
         )
@@ -305,8 +305,8 @@ class EmbedPanelTests(unittest.TestCase):
         self.assertIn('id="video"', page)
         self.assertIn('id="subtitle"', page)
         self.assertIn('id="danmaku"', page)
-        self.assertIn('src="/embed/danmaku-policy.js?v=0.6.1"', page)
-        self.assertIn('src="/embed/player.js?v=0.6.1"', page)
+        self.assertIn('src="/embed/danmaku-policy.js?v=0.7.1"', page)
+        self.assertIn('src="/embed/player.js?v=0.7.1"', page)
         self.assertIn('id="danmakuSettings"', page)
         self.assertIn('id="settingFontScale"', page)
         self.assertIn('id="settingArea"', page)
@@ -368,6 +368,32 @@ class EmbedPanelTests(unittest.TestCase):
         self.assertIn("function filterDanmaku(rows, rawSettings)", policy_source)
         self.assertIn("function effectiveMaxOnScreen(settings)", policy_source)
         self.assertIn("function isActiveDuplicate(active, row)", policy_source)
+
+    def test_player_controls_auto_hide_during_playback_and_return_on_activity(self) -> None:
+        script = self.controller.request("GET", "/embed/player.js")[2].decode("utf-8")
+        styles = self.controller.request("GET", "/embed/player.css")[2].decode("utf-8")
+        self.assertIn("var CONTROLS_IDLE_MS = 3000;", script)
+        self.assertIn("function controlsCanIdle()", script)
+        self.assertIn("function showControls(", script)
+        self.assertIn('player.classList.add("controls-hidden")', script)
+        self.assertIn('player.classList.remove("controls-hidden")', script)
+        self.assertIn('player.addEventListener("pointermove", onControlsActivity, { passive: true });', script)
+        self.assertIn('player.addEventListener("wheel", onControlsActivity, { passive: true });', script)
+        self.assertIn('document.addEventListener("keydown", function (event) {', script)
+        self.assertIn('showControls(false);', script)
+        self.assertIn('showControls(true); kick(); sendState();', script)
+        self.assertIn('.player.controls-hidden { cursor: none; }', styles)
+        self.assertIn('.player.controls-hidden .controls {', styles)
+        self.assertIn('transform: translateY(10px);', styles)
+        self.assertIn('.player.controls-hidden .shade-bottom { opacity: 0; }', styles)
+        self.assertIn('transition: opacity .2s ease, transform .2s ease;', styles)
+
+    def test_third_party_notices_name_sources_and_licenses(self) -> None:
+        repository = Path(__file__).resolve().parents[1]
+        notice = (repository / "THIRD_PARTY_NOTICES.md").read_text(encoding="utf-8")
+        for token in ("DeepTutor", "Apache-2.0", "BiliSail", "GPL-3.0", "Segno", "BSD-3-Clause"):
+            self.assertIn(token, notice)
+        self.assertIn("THIRD_PARTY_NOTICES.md", (repository / "README.md").read_text(encoding="utf-8"))
 
     def test_player_endpoint_passes_query_and_maps_errors(self) -> None:
         status, ctype, data, _ = self.controller.request("GET", f"/api/embed/player?bvid={BV}&p=2")
