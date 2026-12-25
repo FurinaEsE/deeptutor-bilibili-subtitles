@@ -8,10 +8,10 @@
 
 ## 一键部署（交给 Agent）
 
-下面的提示词可以直接交给有终端权限的编码 Agent，在本机部署或升级 **DeepTutor 1.7.7 + Bilibili 字幕助手 0.7.8**。模型密钥与 B站扫码登录由用户本人完成；Agent 不应读取、打印或提交任何凭据，也不要为了升级而卸载已有插件或删除它的数据目录。
+下面这一整段可以直接复制给有终端权限的编码 Agent，在本机部署或升级 **DeepTutor 1.7.7 + Bilibili 字幕助手 0.7.8**。模型密钥与 B站扫码登录由用户本人完成；Agent 不应读取、打印或提交任何凭据，也不要为了升级而卸载已有插件或删除它的数据目录。
 
 ```text
-请先阅读 https://github.com/FurinaEsE/deeptutor-bilibili-subtitles/blob/main/README.md 的「一键部署（交给 Agent）」章节，再在本机按其中的手动步骤部署/升级并验收 DeepTutor 1.7.7 + Bilibili 字幕助手 0.7.8。请先设置 DEEPTUTOR_HOME 指向正在使用的 runtime 并核对插件安装路径，保留现有配置、登录数据和插件，不要另建一个 data 目录。需要模型密钥或 B站扫码时让我本人完成，不要打印任何凭据，不要用卸载代替升级；遇到错误先诊断修复，最后以实际检查结果汇报。
+请先阅读 https://github.com/FurinaEsE/deeptutor-bilibili-subtitles/blob/main/README.md 的「一键部署（交给 Agent）」章节，在本机为正在使用的 DeepTutor 1.7.7 安装或升级 Bilibili 字幕助手 0.7.8，并按该章节手动步骤实际验收：先定位真正在用的 runtime，把 DEEPTUTOR_HOME 指向它，再用 `plugin info` 核对插件 venv 必须位于该 runtime 的 `data\user\plugins\` 下，不要另建 data 目录；关闭 DeepTutor 和控制台但保留现有模型配置、插件、登录态、字幕缓存和原生课程，不要用 `plugin uninstall` 升级或删除 data，必要时先备份；从 https://github.com/FurinaEsE/deeptutor-bilibili-subtitles/releases/tag/v0.7.8 下载 wheel，校验 SHA-256 为 ef1ad3e71ec8c5349f845086380f636ff67f0b3c56d03b137c63ac9065cb80b1，完成后依次 install、approve、enable，并用 v0.7.8 标签源码对 DeepTutor 虚拟环境的 site-packages 执行 `tools/patch_deeptutor_embed.py --apply` 和 `--status`；从该版本隔离环境启动监听 127.0.0.1:8768 的操作台并重启 DeepTutor，需要 B站登录时让我本人扫码、需要模型密钥时让我本人填写，不要打印、复制到仓库或发送任何凭据。最后确认版本为 0.7.8、插件 enabled、主要端点正常，并在真实课程页检查五个“显示模块”开关、滚轮滚到笔记和字幕搜索底部不重叠、白色实时字幕卡、贴底悬浮字幕、资料名 ▾/▴ 展开、伴读分栏、播放与提问；不要用卸载做升级，遇到错误先诊断修复，最后只汇报实际通过的项目、证据和仍需我操作的事项。
 ```
 
 ### 手动步骤（Agent 照此执行）
