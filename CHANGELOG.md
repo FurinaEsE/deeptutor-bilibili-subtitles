@@ -1,5 +1,12 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- 新增可复用的 Agent Skill `bilibili-course-import`（`skills/bilibili-course-import/SKILL.md`），覆盖插件/登录检查、范围确认、通过原生工具或已安装 worker 导入、两段式指定分P、完整性核对和常见失败的如实交付。
+- 本机同时安装到 DeepSeek Harness 工作区技能库与 DeepTutor 用户技能库；源码包同步收录 `skills/`。
+
 ## [0.7.8] - 2026-12-26
 
 ### Fixed

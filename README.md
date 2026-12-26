@@ -122,6 +122,17 @@ DeepTutor 沉浸式阅读 → 自建内嵌播放器（视频 + 弹幕）
 
 ## 使用
 
+### 内置导入 Skill
+
+仓库的 [`skills/bilibili-course-import/SKILL.md`](./skills/bilibili-course-import/SKILL.md) 把「导入 B站网课到 DeepTutor」整理成了可复用的 Agent Skill。它规定了先确认插件与登录、再明确范围（全部P／链接指定的此P／任意第 N P）、调用原生导入、最后核对 `metadata.complete` 和失败分P的完整流程；同时写明了扫码边界、禁止打印凭据、只读取已有字幕、不要卸载升级等约束。
+
+本机已把同一份技能安装到两个位置：
+
+- DeepSeek Harness 工作区技能：`.dsh\skills\bilibili-course-import\SKILL.md`；
+- DeepTutor 自己的用户技能库：可通过 `deeptutor skill list` 看到 `bilibili-course-import`（来源 `user`）。
+
+可以对助手说“把这个 B站网课导入 DeepTutor”，技能会在范围、登录或失败状态不明确时先询问，不会把“部分成功”当成全部成功。
+
 ### 可视化操作台
 
 打开 `http://127.0.0.1:8768/`。如果未启动，按上面的部署步骤从已安装版本的隔离环境启动独立操作台；它不是 DeepTutor 网页内嵌页面，而是本机回环网页。页面可以：
