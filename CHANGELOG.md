@@ -2,10 +2,25 @@
 
 ## [Unreleased]
 
+## [0.7.9] - 2026-12-28
+
 ### Added
 
 - 新增可复用的 Agent Skill `bilibili-course-import`（`skills/bilibili-course-import/SKILL.md`），覆盖插件/登录检查、范围确认、通过原生工具或已安装 worker 导入、两段式指定分P、完整性核对和常见失败的如实交付。
 - 本机同时安装到 DeepSeek Harness 工作区技能库与 DeepTutor 用户技能库；源码包同步收录 `skills/`。
+- 新增 Windows 登录自启集成。`tools/install_deeptutor_autostart.ps1 -DeepTutorRoot <安装目录>` 幂等安装 `bilibili-panel-control.ps1` 与隐藏 VBS 启动器，先备份再为 `Start-DeepTutor.cmd` / `Stop-DeepTutor.cmd` 添加字幕操作台生命周期钩子，并创建唯一的用户 Startup 快捷方式 `DeepTutor.lnk`。
+- 控制台启动器通过 `deeptutor plugin info` 动态读取当前已启用插件的 Python 路径，不硬编码版本；对刚登录或原地升级时可能出现的短暂注册表/CLI 竞争最多重试 20 秒。先探测服务与端口，已在运行时不重复启动，未启用插件或端口被其它程序占用时明确报错。
+
+### Fixed
+
+- 修复仅启动 DeepTutor 时独立字幕操作台 `127.0.0.1:8768` 未运行、课程页内嵌播放器显示“拒绝连接”的问题：正常启动 DeepTutor 后会自动拉起控制台，停止 DeepTutor 时也会一并停止。
+- 将自启范围由“只启动插件操作台”改为“登录 Windows 后启动完整 DeepTutor”：本地嵌入服务、后端、前端、插件控制台一次就绪。
+
+### Verification
+
+- 最终 v0.7.9 wheel 安装后，停止全部服务，仅通过 Startup 快捷方式启动：11500@4.5s、8768@11.2s、8001@12s、3782@13.6s 全部就绪；`api/state` 为 `version: 0.7.9, logged_in: true`，账号保持“薄荷的逗猫棒”。
+- 使用全新无缓存 Edge 会话打开真实课程：视频流加载成功，画面内贴底字幕与下方逐句字幕卡更新，未出现“拒绝连接”。
+- 新增 `tests/test_autostart.py` 静态回归；版本、MANIFEST 和文档同步到 0.7.9。
 
 ## [0.7.8] - 2026-12-26
 

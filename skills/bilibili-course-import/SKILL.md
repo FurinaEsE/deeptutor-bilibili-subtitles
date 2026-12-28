@@ -51,7 +51,7 @@ $env:PYTHONUTF8 = '1'
 $env:PYTHONIOENCODING = 'utf-8'
 ```
 
-   `$info.installation.venv_path` 必须位于实际 `$runtime\data\user\plugins\io.github.furinaese.bilibili-subtitles\versions\...` 下；本机当前为 0.7.8。不要直接硬编码其它版本环境。
+   `$info.installation.venv_path` 必须位于实际 `$runtime\data\user\plugins\io.github.furinaese.bilibili-subtitles\versions\...` 下；本机当前为 0.7.9。不要直接硬编码其它版本环境。
 
 2. 优先用 DeepTutor 给助手暴露的 `bilibili_subtitles` 工具。如果没有该工具而是从工作区编码助手操作，调用已安装插件的 worker CLI：
 

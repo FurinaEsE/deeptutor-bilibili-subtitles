@@ -1,0 +1,5 @@
+Option Explicit
+Dim shell, command
+Set shell = CreateObject("WScript.Shell")
+command = Chr(34) & "@@START_CMD@@" & Chr(34)
+shell.Run command, 0, False

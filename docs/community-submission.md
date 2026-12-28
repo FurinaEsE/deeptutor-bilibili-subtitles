@@ -1,40 +1,40 @@
 # DeepTutor 社区投稿记录
 
-更新日期：2026-12-25（Asia/Shanghai）
+更新日期：2026-12-28（Asia/Shanghai）
 
 ## 投稿状态
 
 | 渠道 | 链接 | 状态 |
 | --- | --- | --- |
 | 官方插件目录 PR | <https://github.com/HKUDS/DeepTutor/pull/3972> | 已提交，待维护者审核；**尚未收录** |
-| 官方社区介绍帖 | <https://github.com/HKUDS/DeepTutor/discussions/3967> | 已发布并更新到 v0.7.2 |
-| Clean-wheel 下载 | <https://github.com/FurinaEsE/deeptutor-bilibili-subtitles/releases/tag/v0.7.2> | 已发布 |
+| 官方社区介绍帖 | <https://github.com/HKUDS/DeepTutor/discussions/3967> | 已发布并更新到 v0.7.9 |
+| GitHub Release | <https://github.com/FurinaEsE/deeptutor-bilibili-subtitles/releases/tag/v0.7.9> | 已发布，含 wheel、源码包与 SHA256SUMS.txt |
 
 本插件是社区维护的 MIT 开源项目，不是 HKUDS / DeepTutor 官方项目。提交 PR 不等于被审核通过；审核时间、是否接受及最终目录条目由 DeepTutor 维护者决定。
 
-## 本次提交的内容
+## 社区目录投稿内容
 
-- 从官方 `dev` 分支（提交 `48dd696e0a547985d4530d30a5e54f5a08f13f48`）创建分支 `submit/bilibili-subtitles-v0.7.2`，只向 `deeptutor/plugins/catalog.json` 的 `entries` 增加一条 `deeptutor.plugin-catalog/v2` 记录。
-- 插件 ID：`io.github.furinaese.bilibili-subtitles`；版本：`0.7.2`；许可证：MIT；兼容范围：`deeptutor>=1.7.7,<2`。
-- 目录 PR 提交：`757cd71c8bfe95299bd9ea493fa348ef5d9e25ec`（位于提交者的 fork）。
-- PR 提交时有意保留 `meta.reviewed_at` 和 `meta.reviewers` 不动；这不表示官方已审核。审核通过后的元数据应由维护者更新。
-- PR 正文披露了项目边界：为在 DeepTutor 1.7.7 中获得可同步的播放器体验，使用项目自带的 `tools/patch_deeptutor_embed.py` 对宿主编译后的 B站阅读界面做可逆本机适配；本项目没有修改或再分发上游源码。
+- 为延续已有审核讨论，PR 仍使用原分支 `submit/bilibili-subtitles-v0.7.2`（分支名是历史名称）；只向官方 `deeptutor/plugins/catalog.json` 的 `entries` 更新本插件一条 `deeptutor.plugin-catalog/v2` 记录，不包含其它插件或无关文件。
+- 插件 ID：`io.github.furinaese.bilibili-subtitles`；版本：`0.7.9`；许可证：MIT；兼容范围：`deeptutor>=1.7.7,<2`。
+- 更新提交位于提交者的 fork `FurinaEsE/DeepTutor`，具体提交与 PR 当前审核状态以 PR 页面为准。
+- PR 正文披露项目边界：为在 DeepTutor 1.7.7 中获得可同步的播放器体验，使用项目自带的 `tools/patch_deeptutor_embed.py` 对宿主编译后的 B站阅读界面做可逆本机适配；本项目不修改或再分发上游源码。v0.7.9 另附带备份、幂等、可选的 Windows 登录自启集成。
+- 投稿时有意保留 `meta.reviewed_at` 和 `meta.reviewers` 不动；这不表示官方已审核。
 
 ## 目录制品
 
 官方目录要求固定的可下载 wheel，URL 不跟随重定向。GitHub Release 下载地址会返回 302，因此同一个已发布 wheel 的只读副本保存在本仓库的提交中，目录条目固定到该提交的原始文件：
 
-- 要求：`deeptutor-bilibili-subtitles==0.7.2`
-- 大小：85,592 字节
-- SHA-256：`a13acdf3323d084a2b3da78bf38b8f285bfef401cc419d89de989558c2177522`
-- 制品提交：本仓库 `015ac717bd7feb5a993f6f30e4a3fc52092c7102`
-- 固定 URL：<https://raw.githubusercontent.com/FurinaEsE/deeptutor-bilibili-subtitles/015ac717bd7feb5a993f6f30e4a3fc52092c7102/catalog-artifacts/v0.7.2/deeptutor_bilibili_subtitles-0.7.2-py3-none-any.whl>
-- 提交者 fork 的目录改动：<https://github.com/FurinaEsE/DeepTutor/commit/757cd71c8bfe95299bd9ea493fa348ef5d9e25ec>
+- 要求：`deeptutor-bilibili-subtitles==0.7.9`
+- wheel：`deeptutor_bilibili_subtitles-0.7.9-py3-none-any.whl`
+- 大小与 SHA-256：以 GitHub Release 的 `SHA256SUMS.txt` 与官方目录 PR 中实际固定的值为准（本文件随 wheel 一起打包，因此不在文内写自引用哈希）。
+- 只读副本路径：`catalog-artifacts/v0.7.9/deeptutor_bilibili_subtitles-0.7.9-py3-none-any.whl`
+- 固定 URL：`https://raw.githubusercontent.com/FurinaEsE/deeptutor-bilibili-subtitles/<发布提交>/catalog-artifacts/v0.7.9/deeptutor_bilibili_subtitles-0.7.9-py3-none-any.whl`，其中 `<发布提交>` 为 v0.7.9 Release/目录 PR 引用的实际提交，可在 PR 与 Release 页面核对。
+- GitHub Release 的 `SHA256SUMS.txt` 同时列出 wheel 与源码包，一键部署说明和目录 PR 的哈希必须与它一致。
 
-## 预先验证
+## 发布前验证
 
-- 用 DeepTutor 1.7.7 安装环境中的 `parse_catalog_entry` 校验了条目；把同一行合并进官方空目录的副本后，`load_catalog` / `resolve_catalog_entry` 成功解析。
-- 用官方 `CatalogArtifactDownloader` 从固定 URL 实际下载：HTTP 200、无重定向、85,592 字节、SHA-256 与目录条目完全一致。
-- v0.7.2 发布前验证：70 项 Python 测试和 2 项 Node 测试通过；在 Windows + Edge 上完成安装及真实 DeepTutor 阅读区验证。详见 [verification.md](verification.md)。
+- v0.7.9 发布前：**77 项 Python 测试**通过；弹幕策略和播放进度桥的 Node 回归测试、**2 组**均通过；真实 DeepTutor 1.7.7 安装环境完成升级，不卸载、不丢账号与课程。
+- Windows 本机：安装最终 wheel 后先停止全部服务，仅通过登录 Startup 快捷方式启动，约 13.6 秒内本地嵌入、字幕操作台、后端和 Web 四个端口全部就绪；`api/state` 显示 v0.7.9、已登录；独立无缓存 Edge 会话真实打开已导入课程，视频、贴底悬浮字幕、下方白色逐句字幕卡和段落选择均正常。
+- 提交前核对了本次新增/修改的测试、源码与安装脚本，包含新的自启集成静态回归。详见 [verification.md](verification.md)。
 
 目录 PR 上的后续评论、CI 结果或维护者提出的修改，以对应 GitHub PR 的实时状态为准。

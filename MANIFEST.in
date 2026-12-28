@@ -4,7 +4,7 @@ include THIRD_PARTY_NOTICES.md
 include CHANGELOG.md
 include CONTRIBUTING.md
 include SECURITY.md
-recursive-include tools *.py *.js *.md
+recursive-include tools *.py *.js *.md *.ps1 *.vbs *.template
 recursive-include tests *.py *.js
 recursive-include skills *.md
 global-exclude __pycache__ *.py[cod]
