@@ -453,11 +453,9 @@ def _shortcut_specs(port: int) -> list[tuple[Path, str]]:
     desktop = Path(os.environ.get("USERPROFILE") or home) / "Desktop"
     appdata = Path(os.environ.get("APPDATA") or home / "AppData" / "Roaming")
     start_menu = appdata / "Microsoft" / "Windows" / "Start Menu" / "Programs"
-    startup = start_menu / "Startup"
     return [
         (desktop / SHORTCUT_NAME, args),
         (start_menu / SHORTCUT_NAME, args),
-        (startup / SHORTCUT_NAME, args + " --no-browser"),
     ]
 
 
@@ -466,10 +464,11 @@ def _ps_quote(value: str) -> str:
 
 
 def install_windows_shortcuts(*, port: int = DEFAULT_PORT, python_executable: str | None = None) -> list[str]:
-    """Create Desktop, Start Menu, and silent Startup shortcuts on Windows.
+    """Create Desktop and Start Menu shortcuts on Windows.
 
-    The Desktop and Start Menu entries start the helper if needed and open the
-    browser. The Startup entry only starts the background helper silently.
+    Both entries start the helper if needed and open the browser. This helper
+    intentionally never creates a Windows sign-in/Startup entry: the subtitle
+    console is launched with DeepTutor by the optional launcher integration.
     """
 
     if os.name != "nt":
@@ -510,7 +509,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="本地 B站字幕操作台：登录/退出账号与视频链接导入（仅监听 127.0.0.1）")
     parser.add_argument("--port", type=int, default=int(os.environ.get("BILI_SUBTITLES_PANEL_PORT") or DEFAULT_PORT))
     parser.add_argument("--no-browser", action="store_true", help="启动服务但不要自动打开浏览器")
-    parser.add_argument("--install-shortcut", action="store_true", help="创建桌面、开始菜单与静默启动快捷方式后退出")
+    parser.add_argument("--install-shortcut", action="store_true", help="创建桌面与开始菜单快捷方式后退出（不创建 Windows 登录自启项）")
     args = parser.parse_args(argv)
     if args.install_shortcut:
         for path in install_windows_shortcuts(port=args.port):

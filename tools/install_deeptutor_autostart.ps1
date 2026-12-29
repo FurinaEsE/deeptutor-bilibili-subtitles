@@ -16,10 +16,26 @@ New-Item -ItemType Directory -Path $scriptsDir -Force | Out-Null
 $helper = Join-Path $scriptsDir 'bilibili-panel-control.ps1'
 Copy-Item -LiteralPath (Join-Path $assetDir 'bilibili-panel-control.ps1') -Destination $helper -Force
 
-$template = [IO.File]::ReadAllText((Join-Path $assetDir 'Start-DeepTutor-Autostart.vbs.template'))
-$vbsPath = Join-Path $scriptsDir 'Start-DeepTutor-Autostart.vbs'
-$vbs = $template.Replace('@@START_CMD@@', $startCmd)
-[IO.File]::WriteAllText($vbsPath, $vbs, [Text.Encoding]::ASCII)
+# v0.7.9 accidentally created a Windows sign-in shortcut. This integration is
+# intentionally scoped to the DeepTutor launcher only: remove that legacy
+# entry (and its VBS template) when it is ours, without touching unrelated
+# Startup shortcuts.
+$legacyVbs = Join-Path $scriptsDir 'Start-DeepTutor-Autostart.vbs'
+$startup = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Startup'
+$legacyShortcut = Join-Path $startup 'DeepTutor.lnk'
+if (Test-Path -LiteralPath $legacyShortcut) {
+    $shell = New-Object -ComObject WScript.Shell
+    $existing = $shell.CreateShortcut($legacyShortcut)
+    if ($existing.TargetPath -ieq (Join-Path $env:WINDIR 'System32\wscript.exe') -and
+        $existing.Arguments -like '*Start-DeepTutor-Autostart.vbs*') {
+        Remove-Item -LiteralPath $legacyShortcut -Force
+        Write-Output "Removed legacy sign-in shortcut: $legacyShortcut"
+    }
+}
+if (Test-Path -LiteralPath $legacyVbs) {
+    Remove-Item -LiteralPath $legacyVbs -Force
+    Write-Output "Removed legacy sign-in launcher: $legacyVbs"
+}
 
 function Backup-Launcher([string]$Path) {
     $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
@@ -75,19 +91,5 @@ if (-not $stopText.Contains($stopMarker)) {
     Write-Output 'Stop script already includes the subtitle console hook.'
 }
 
-$startup = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Startup'
-New-Item -ItemType Directory -Path $startup -Force | Out-Null
-$shortcutPath = Join-Path $startup 'DeepTutor.lnk'
-if (Test-Path -LiteralPath $shortcutPath) {
-    Remove-Item -LiteralPath $shortcutPath -Force
-}
-$wscript = Join-Path $env:WINDIR 'System32\wscript.exe'
-$shell = New-Object -ComObject WScript.Shell
-$shortcut = $shell.CreateShortcut($shortcutPath)
-$shortcut.TargetPath = $wscript
-$shortcut.Arguments = '//B //NoLogo "' + $vbsPath + '"'
-$shortcut.WorkingDirectory = $scriptsDir
-$shortcut.Description = 'Start DeepTutor, local embedding and Bilibili subtitle console at sign-in'
-$shortcut.WindowStyle = 7
-$shortcut.Save()
-Write-Output "Autostart shortcut: $shortcutPath"
+Write-Output 'Integration scope: DeepTutor launcher only; no Windows sign-in shortcut was created.'
+Write-Output "Start DeepTutor with: $startCmd"

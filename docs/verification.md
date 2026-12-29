@@ -1,6 +1,17 @@
 # 验收记录
 
-本页记录实际执行过的验证。最新源码版本：**0.7.7（贴底悬浮字幕、保留独立实时字幕白卡、长资料名可展开、伴读分栏）**；验证日期：2026-12-25。0.7.7 的记录见下一节；0.7.4 及更早版本保留在下方作为历史基线；其中 BiliSail 能力已在 0.6.0 移除。
+本页记录实际执行过的验证。最新源码版本：**0.7.10（修正启动范围：仅随 DeepTutor 启动，不是 Windows 登录自启）**；验证日期：2026-12-29。0.7.7 及更早版本的界面与功能记录保留在下方作为基线；其中 BiliSail 能力已在 0.6.0 移除。
+
+## 0.7.10 随 DeepTutor 启动，移除 Windows 登录自启
+
+- **需求与更正**：用户明确“打开 DeepTutor 时候，这个插件一起启动，不是让你开机自启动”。因此正确生命周期是：`Start-DeepTutor.cmd` 启动 DeepTutor 时，一并启动当前启用版本插件的本机字幕操作台；`Stop-DeepTutor.cmd` 同时停止操作台。Windows 登录不应启动 DeepTutor 或插件。
+- **清理真实登录项**：确认 v0.7.9 误建的 `Startup\DeepTutor.lnk` 指向 `wscript.exe //B //NoLogo D:\Program Files\DeepTutor\scripts\Start-DeepTutor-Autostart.vbs` 后，仅删除这个本插件自建快捷方式与 VBS；没有触碰同目录的 Rainmeter、v2rayN 等其它项目，`HKCU\Software\Microsoft\Windows\CurrentVersion\Run` 无本插件匹配项。
+- **代码修正**：移除 `tools/autostart/Start-DeepTutor-Autostart.vbs.template`。`tools/install_deeptutor_autostart.ps1` 只复制控制台生命周期助手并幂等补全 `Start-DeepTutor.cmd` / `Stop-DeepTutor.cmd` 钩子，不再创建登录快捷方式；若旧链接与启动器确为本插件所建则清理。`panel.py --install-shortcut` 只创建桌面与开始菜单快捷方式，不再创建 Startup 静默启动项。README、社区投稿记录、技能说明、版本与回归测试同步到 0.7.10；旧版本 CHANGELOG 仅作为历史记录保留。
+- **自动化（2026-12-29）**：使用带运行依赖的开发环境执行 `python -m unittest discover -s tests -q`，**77 项通过**；`node --test tests\embed_bridge_test.js tests\danmaku_policy_test.js` 通过；两个随包 PowerShell 脚本均解析成功、无语法错误。
+- **安装器实机验收**：在真实 `D:\Program Files\DeepTutor` 重跑修正版安装器，输出 `Startup script already includes the subtitle console hook.`、`Stop script already includes the subtitle console hook.`、`Integration scope: DeepTutor launcher only; no Windows sign-in shortcut was created.`。运行前后 Startup 目录只有 `desktop.ini`、`Rainmeter.lnk`、`v2rayN.exe.lnk`，没有 DeepTutor 项；旧 `scripts\Start-DeepTutor-Autostart.vbs` 不存在。
+- **非卸载升级与重启实测**：最终候选 wheel 用 `deeptutor plugin install --sha256` 就地升级到 `runtime\data\user\plugins\io.github.furinaese.bilibili-subtitles\versions\0.7.10\venv`，随后 approve/enable；`plugin info` 为 `version=0.7.10, status=enabled`，没有清空用户数据。先运行 `Stop-DeepTutor.cmd`，返回 `DeepTutor stopped.` / `Local embedding service stopped`，四个端口均无监听。仅运行 `Start-DeepTutor.cmd`，不运行任何登录自启脚本：11500 于 3.98 秒、8768 于 11.24 秒、8001 于 11.78 秒、3782 于 13.87 秒就绪。`http://127.0.0.1:8768/api/state` 返回 HTTP 200，`version=0.7.10, logged_in=true, busy=false`，账号仍为“薄荷的逗猫棒”；8001/health、3782/chat、11500/health 均返回 200。8768 的实际监听进程命令行为 `...\versions\0.7.10\venv\Scripts\pythonw.exe -m deeptutor_bili_subtitles.panel --port 8768 --no-browser`。
+- **最终产物（2026-12-29）**：`deeptutor_bilibili_subtitles-0.7.10-py3-none-any.whl` **89,900 字节**，SHA-256 `049936c487cb53ada235a16fa3b357f0f0a9b1134f49d3b5ae85fb258f77e4d5`；`deeptutor_bilibili_subtitles-0.7.10.tar.gz` **143,995 字节**，SHA-256 `bf7d3931b4a732a1f0b07f0ca7143d185f8c06be2105a971e059cd9980ebfb92`；`SHA256SUMS.txt` 230 字节。wheel 元数据版本为 0.7.10，确认包含修正后的 `panel.py` 与隔离运行依赖，安装后的代码文件与最终 wheel 一致（仅安装器生成的 RECORD 元数据随安装而异）；源码包含修正后的安装器、控制台助手、README/CHANGELOG、测试，且不包含旧 VBS 模板。`tools/install_deeptutor_autostart.ps1` 的备份文件仍保留为安装历史。
+- **边界**：本轮修正仅涉及启动归属、安装方式与对应文档；界面实现（贴底悬浮字幕、独立白色逐字实时字幕卡、选择段落、可展开资料名、伴读并排、模块开关和滚动布局）沿用此前已验收版本，本页保留其真实历史记录。v0.7.9 Release 曾包含错误的 Windows 登录自启说明，v0.7.10 发布后以新版为准。本页后续不声称未经实测的额外浏览器项目。
 
 ## 0.7.7 贴底悬浮字幕、可展开资料名与伴读分栏
 

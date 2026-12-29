@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+## [0.7.10] - 2026-12-29
+
+### Fixed
+
+- 更正启动范围：插件只随 **DeepTutor/Start-DeepTutor.cmd** 一起启动，**不是 Windows 登录自启**。`Start-DeepTutor.cmd` 启动主服务后拉起当前启用版本的字幕操作台，`Stop-DeepTutor.cmd` 同时停止它。
+- 安装器不再生成隐藏 VBS 登录启动器，也不创建 `Startup\DeepTutor.lnk`；重跑安装器会清理 v0.7.9 遗留的这两个自建项，不触碰其他应用的登录启动项。
+- `python -m deeptutor_bili_subtitles.panel --install-shortcut` 只创建桌面与开始菜单快捷方式，不再创建 Startup 目录中的静默启动快捷方式。
+
+### Verification
+
+- `python -m unittest discover -s tests -q` **77 项通过**；`node --test tests\embed_bridge_test.js tests\danmaku_policy_test.js` 通过；两个随包 PowerShell 脚本解析错误数为 0。
+- 实机清理并重跑修正版安装器后，Windows Startup 目录不再有 DeepTutor 项，旧 VBS 启动器不存在；`HKCU\...\Run` 无本插件项。安装输出明确为 `Integration scope: DeepTutor launcher only; no Windows sign-in shortcut was created.`
+- wheel 原地升级到 `versions\0.7.10\venv`（未卸载、未重建用户数据）。`Stop-DeepTutor.cmd` 后 8001/3782/8768/11500 全部停止；仅运行 `Start-DeepTutor.cmd` 后，11500 于 3.98 秒、8768 于 11.24 秒、8001 于 11.78 秒、3782 于 13.87 秒开始监听。`api/state` 返回 `version: 0.7.10, logged_in: true, username: 薄荷的逗猫棒`；后端 `/health`、前端 `/chat`、嵌入服务 `/health` 均为 200，活动面板进程来自 `0.7.10\venv`。
+
 ## [0.7.9] - 2026-12-28
 
 ### Added
