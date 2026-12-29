@@ -18,6 +18,8 @@
 
 ## [0.7.9] - 2026-12-28
 
+> **已撤回，请勿安装。** 此版本误把启动范围实现成了 Windows 登录自启，不符合预期。请使用 v0.7.10：它只随 `Start-DeepTutor.cmd` 启动，并从旧安装中清理本插件自建的登录项。以下保留 v0.7.9 的历史记录，不代表当前行为。
+
 ### Added
 
 - 新增可复用的 Agent Skill `bilibili-course-import`（`skills/bilibili-course-import/SKILL.md`），覆盖插件/登录检查、范围确认、通过原生工具或已安装 worker 导入、两段式指定分P、完整性核对和常见失败的如实交付。
